@@ -8,6 +8,23 @@ LLM host  --stdio JSON-RPC-->  gs2-mcp  --AF_UNIX frames-->  GSSquared
 
 The emulator stays JSON-free. This sidecar is a developer tool, not shipped inside the GSSquared app.
 
+## Install (macOS)
+
+Download the binary for your Mac from [Releases](https://github.com/jawaidbazyar2/gssquared-mcp/releases/latest):
+
+| Mac | Asset |
+|-----|-------|
+| Apple Silicon (M1+) | `gs2-mcp-darwin-arm64` |
+| Intel | `gs2-mcp-darwin-amd64` |
+
+```bash
+chmod +x gs2-mcp-darwin-arm64
+mv gs2-mcp-darwin-arm64 /usr/local/bin/gs2-mcp
+xattr -d com.apple.quarantine /usr/local/bin/gs2-mcp  # if Gatekeeper blocks it
+```
+
+New releases are published automatically when a `v*` tag is pushed (for example `v0.1.0`).
+
 ## Build
 
 ```bash
@@ -42,7 +59,7 @@ Logs go to stderr. GSSquared stdout/stderr go to `<socket>.log`.
 
 Copy [`cursor-mcp.json`](cursor-mcp.json) into `~/.cursor/mcp.json` (merge the `gs2-debug` entry if that file already has other servers), or into a project `.cursor/mcp.json`.
 
-Build the sidecar first (`CGO_ENABLED=0 go build -o gs2-mcp ./cmd/gs2-mcp`). The sample uses this machine’s paths:
+Install from [Releases](https://github.com/jawaidbazyar2/gssquared-mcp/releases/latest) or build locally (`CGO_ENABLED=0 go build -o gs2-mcp ./cmd/gs2-mcp`). The sample uses this machine’s paths:
 
 - command: `/Users/bazyar/src/gssquared-mcp/gs2-mcp`
 - `--gs2-bin`: `/Users/bazyar/src/gssquared/build/GSSquared`

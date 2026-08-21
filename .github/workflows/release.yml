@@ -1,0 +1,39 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+
+      - name: Test
+        run: go test ./...
+
+      - name: Build macOS binaries
+        env:
+          CGO_ENABLED: 0
+        run: |
+          mkdir -p dist
+          GOOS=darwin GOARCH=arm64 go build -ldflags="-s -w" -o dist/gs2-mcp-darwin-arm64 ./cmd/gs2-mcp
+          GOOS=darwin GOARCH=amd64 go build -ldflags="-s -w" -o dist/gs2-mcp-darwin-amd64 ./cmd/gs2-mcp
+          (cd dist && sha256sum gs2-mcp-darwin-* > SHA256SUMS)
+
+      - uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            dist/gs2-mcp-darwin-arm64
+            dist/gs2-mcp-darwin-amd64
+            dist/SHA256SUMS
+          generate_release_notes: true
