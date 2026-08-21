@@ -21,19 +21,23 @@ jobs:
       - name: Test
         run: go test ./...
 
+      - name: Set build timestamp
+        id: ts
+        run: echo "stamp=$(date -u +%Y%m%dT%H%M%SZ)" >> "$GITHUB_OUTPUT"
+
       - name: Build macOS binaries
         env:
           CGO_ENABLED: 0
+          STAMP: ${{ steps.ts.outputs.stamp }}
         run: |
           mkdir -p dist
-          GOOS=darwin GOARCH=arm64 go build -ldflags="-s -w" -o dist/gs2-mcp-darwin-arm64 ./cmd/gs2-mcp
-          GOOS=darwin GOARCH=amd64 go build -ldflags="-s -w" -o dist/gs2-mcp-darwin-amd64 ./cmd/gs2-mcp
+          GOOS=darwin GOARCH=arm64 go build -ldflags="-s -w" -o "dist/gs2-mcp-darwin-arm64-${STAMP}" ./cmd/gs2-mcp
+          GOOS=darwin GOARCH=amd64 go build -ldflags="-s -w" -o "dist/gs2-mcp-darwin-amd64-${STAMP}" ./cmd/gs2-mcp
           (cd dist && sha256sum gs2-mcp-darwin-* > SHA256SUMS)
 
       - uses: softprops/action-gh-release@v2
         with:
           files: |
-            dist/gs2-mcp-darwin-arm64
-            dist/gs2-mcp-darwin-amd64
+            dist/gs2-mcp-darwin-*
             dist/SHA256SUMS
           generate_release_notes: true

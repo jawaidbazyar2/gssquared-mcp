@@ -10,16 +10,16 @@ The emulator stays JSON-free. This sidecar is a developer tool, not shipped insi
 
 ## Install (macOS)
 
-Download the binary for your Mac from [Releases](https://github.com/jawaidbazyar2/gssquared-mcp/releases/latest):
+Download the binary for your Mac from [Releases](https://github.com/jawaidbazyar2/gssquared-mcp/releases/latest). CI asset names include a UTC build timestamp, for example `gs2-mcp-darwin-arm64-20260821T160000Z`:
 
-| Mac | Asset |
-|-----|-------|
-| Apple Silicon (M1+) | `gs2-mcp-darwin-arm64` |
-| Intel | `gs2-mcp-darwin-amd64` |
+| Mac | Asset pattern |
+|-----|---------------|
+| Apple Silicon (M1+) | `gs2-mcp-darwin-arm64-<timestamp>` |
+| Intel | `gs2-mcp-darwin-amd64-<timestamp>` |
 
 ```bash
-chmod +x gs2-mcp-darwin-arm64
-mv gs2-mcp-darwin-arm64 /usr/local/bin/gs2-mcp
+chmod +x gs2-mcp-darwin-arm64-20260821T160000Z
+mv gs2-mcp-darwin-arm64-20260821T160000Z /usr/local/bin/gs2-mcp
 xattr -d com.apple.quarantine /usr/local/bin/gs2-mcp  # if Gatekeeper blocks it
 ```
 
