@@ -1,0 +1,366 @@
+package mcpserver_test
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/gssquared/gssquared-mcp/internal/fakeserver"
+	"github.com/gssquared/gssquared-mcp/internal/mcpserver"
+	"github.com/gssquared/gssquared-mcp/internal/types"
+	"github.com/modelcontextprotocol/go-sdk/mcp"
+)
+
+func TestMain(m *testing.M) {
+	if os.Getenv("GS2_FAKEEMU") == "1" {
+		fakeserver.FakeEmuMain()
+		os.Exit(0)
+	}
+	os.Exit(m.Run())
+}
+
+func connectMCP(t *testing.T, sess *mcpserver.Session) *mcp.ClientSession {
+	t.Helper()
+	ctx := context.Background()
+	srv := mcpserver.NewServer(sess)
+	st, ct := mcp.NewInMemoryTransports()
+	if _, err := srv.Connect(ctx, st, nil); err != nil {
+		t.Fatal(err)
+	}
+	cli := mcp.NewClient(&mcp.Implementation{Name: "test", Version: "v0"}, nil)
+	cs, err := cli.Connect(ctx, ct, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		_ = cs.Close()
+		sess.Shutdown()
+	})
+	return cs
+}
+
+func call(t *testing.T, cs *mcp.ClientSession, name string, args map[string]any) *mcp.CallToolResult {
+	t.Helper()
+	res, err := cs.CallTool(context.Background(), &mcp.CallToolParams{Name: name, Arguments: args})
+	if err != nil {
+		t.Fatalf("%s: %v", name, err)
+	}
+	return res
+}
+
+func toolText(res *mcp.CallToolResult) string {
+	var b strings.Builder
+	for _, c := range res.Content {
+		if t, ok := c.(*mcp.TextContent); ok {
+			b.WriteString(t.Text)
+		}
+	}
+	return b.String()
+}
+
+func errText(res *mcp.CallToolResult) string {
+	if res == nil {
+		return ""
+	}
+	var b strings.Builder
+	for _, c := range res.Content {
+		if t, ok := c.(*mcp.TextContent); ok {
+			b.WriteString(t.Text)
+		}
+	}
+	return b.String()
+}
+
+func decodeOut(t *testing.T, res *mcp.CallToolResult, dest any) {
+	t.Helper()
+	if res.StructuredContent == nil {
+		t.Fatalf("no structured content: %+v", res.Content)
+	}
+	b, err := json.Marshal(res.StructuredContent)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := json.Unmarshal(b, dest); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestListTools(t *testing.T) {
+	sess := mcpserver.NewSession(mcpserver.Config{})
+	cs := connectMCP(t, sess)
+	want := map[string]bool{
+		"launch": true, "connect": true, "hello": true, "ping": true, "quit": true,
+		"get_status": true, "reset": true, "pause": true, "continue_exec": true, "step_into": true,
+		"get_trace": true, "get_regs": true, "set_regs": true, "read_mem": true, "write_mem": true,
+		"find_mem": true, "bp_set": true, "bp_clear": true, "bp_clear_all": true, "bp_enable": true,
+		"bp_list": true, "wait_event": true, "wait_stopped": true, "key_event": true, "key_down": true,
+		"key_up": true, "tap_key": true, "type_text": true, "paste_text": true, "state_get": true, "state_set": true,
+		"video_text": true, "mount": true, "unmount": true,
+	}
+	got := map[string]bool{}
+	for tool, err := range cs.Tools(context.Background(), nil) {
+		if err != nil {
+			t.Fatal(err)
+		}
+		got[tool.Name] = true
+		// Cursor rejects JSON Schema boolean forms (`true` = any). Go `any`
+		// infers to that and listOfferingsForUI then drops every tool.
+		for _, raw := range []any{tool.InputSchema, tool.OutputSchema} {
+			if raw == nil {
+				continue
+			}
+			b, err := json.Marshal(raw)
+			if err != nil {
+				t.Fatalf("%s: marshal schema: %v", tool.Name, err)
+			}
+			if err := forbidBooleanPropertySchemas(b); err != nil {
+				t.Errorf("%s: %v (schema %s)", tool.Name, err, b)
+			}
+		}
+	}
+	for name := range want {
+		if !got[name] {
+			t.Errorf("missing tool %s", name)
+		}
+	}
+	if len(got) != len(want) {
+		t.Fatalf("tool count %d want %d extra=%v", len(got), len(want), got)
+	}
+}
+
+func forbidBooleanPropertySchemas(raw []byte) error {
+	var v any
+	if err := json.Unmarshal(raw, &v); err != nil {
+		return err
+	}
+	var walk func(any) error
+	walk = func(node any) error {
+		m, ok := node.(map[string]any)
+		if !ok {
+			return nil
+		}
+		if props, ok := m["properties"].(map[string]any); ok {
+			for name, schema := range props {
+				if _, isBool := schema.(bool); isBool {
+					return fmt.Errorf("properties.%s is a boolean schema; Cursor requires an object", name)
+				}
+				if err := walk(schema); err != nil {
+					return err
+				}
+			}
+		}
+		for k, child := range m {
+			if k == "properties" {
+				continue
+			}
+			switch c := child.(type) {
+			case map[string]any:
+				if err := walk(c); err != nil {
+					return err
+				}
+			case []any:
+				for _, el := range c {
+					if err := walk(el); err != nil {
+						return err
+					}
+				}
+			}
+		}
+		return nil
+	}
+	return walk(v)
+}
+
+func TestReadMemBeforeLaunch(t *testing.T) {
+	sess := mcpserver.NewSession(mcpserver.Config{})
+	cs := connectMCP(t, sess)
+	res := call(t, cs, "read_mem", map[string]any{"address": 0x400, "length": 8})
+	if !res.IsError {
+		t.Fatal("expected error")
+	}
+}
+
+func TestLaunchRoundTrip(t *testing.T) {
+	argvPath := filepath.Join(t.TempDir(), "argv.txt")
+	sess := mcpserver.NewSession(mcpserver.Config{
+		GS2Bin:   os.Args[0],
+		ChildEnv: append(os.Environ(), "GS2_FAKEEMU=1", "GS2_FAKEEMU_ARGV="+argvPath),
+	})
+	cs := connectMCP(t, sess)
+
+	res := call(t, cs, "launch", map[string]any{"platform": 2})
+	if res.IsError {
+		t.Fatalf("launch: %s", errText(res))
+	}
+	var launch struct {
+		Pid        int    `json:"pid"`
+		Socket     string `json:"socket"`
+		PlatformID uint32 `json:"platform_id"`
+	}
+	decodeOut(t, res, &launch)
+	if launch.Pid == 0 || launch.Socket == "" || launch.PlatformID != types.PLATFORM_APPLE_IIE {
+		t.Fatalf("%+v", launch)
+	}
+	argv, err := os.ReadFile(argvPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sargv := string(argv)
+	if !strings.Contains(sargv, "--debug") || !strings.Contains(sargv, "--no-quit-confirm") || !strings.Contains(sargv, launch.Socket) {
+		t.Fatalf("argv %s", argv)
+	}
+
+	res = call(t, cs, "ping", map[string]any{})
+	if res.IsError {
+		t.Fatal(res.Content)
+	}
+
+	res = call(t, cs, "write_mem", map[string]any{"address": 0x400, "data": "aabbcc"})
+	if res.IsError {
+		t.Fatal(res.Content)
+	}
+	res = call(t, cs, "read_mem", map[string]any{"address": 0x400, "length": 3})
+	if res.IsError {
+		t.Fatal(res.Content)
+	}
+	var mem struct {
+		Hex string `json:"hex"`
+	}
+	decodeOut(t, res, &mem)
+	if mem.Hex != "aabbcc" {
+		t.Fatalf("hex %s", mem.Hex)
+	}
+
+	res = call(t, cs, "bp_set", map[string]any{"kind": "EXEC", "address": 0x300})
+	if res.IsError {
+		t.Fatal(res.Content)
+	}
+	zero := 0.0
+	res = call(t, cs, "type_text", map[string]any{"text": "A", "delay_s": zero, "hold_s": zero})
+	if res.IsError {
+		t.Fatal(res.Content)
+	}
+	res = call(t, cs, "paste_text", map[string]any{"text": "PRINT \"HI\"\n"})
+	if res.IsError {
+		t.Fatal(res.Content)
+	}
+	res = call(t, cs, "paste_text", map[string]any{"text": ""})
+	if res.IsError {
+		t.Fatal(res.Content)
+	}
+
+	res = call(t, cs, "quit", map[string]any{})
+	if res.IsError {
+		t.Fatal(res.Content)
+	}
+}
+
+func TestHexDecodeError(t *testing.T) {
+	sess := mcpserver.NewSession(mcpserver.Config{
+		GS2Bin:   os.Args[0],
+		ChildEnv: append(os.Environ(), "GS2_FAKEEMU=1"),
+	})
+	cs := connectMCP(t, sess)
+	res := call(t, cs, "launch", map[string]any{"platform": "IIe"})
+	if res.IsError {
+		t.Fatal(res.Content)
+	}
+	res = call(t, cs, "write_mem", map[string]any{"address": 0, "data": "gg"})
+	if !res.IsError {
+		t.Fatal("expected hex error")
+	}
+}
+
+func TestWaitStoppedAttach(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "gs2.sock")
+	fs := fakeserver.New(path)
+	if err := fs.Start(); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = fs.Close() })
+
+	sess := mcpserver.NewSession(mcpserver.Config{AttachSocket: path})
+	cs := connectMCP(t, sess)
+	res := call(t, cs, "connect", map[string]any{})
+	if res.IsError {
+		t.Fatal(res.Content)
+	}
+	header := make([]byte, 72)
+	header[0] = types.STOP_PAUSE
+	header[28] = 40
+	fs.InjectEvent(types.EVT_STOPPED, header)
+	res = call(t, cs, "ping", map[string]any{})
+	if res.IsError {
+		t.Fatal(res.Content)
+	}
+	res = call(t, cs, "wait_stopped", map[string]any{"timeout_s": 2.0})
+	if res.IsError {
+		t.Fatal(res.Content)
+	}
+	var st struct {
+		Reason uint32 `json:"reason"`
+	}
+	decodeOut(t, res, &st)
+	if st.Reason != types.STOP_PAUSE {
+		t.Fatalf("%+v", st)
+	}
+}
+
+func TestPingAfterQuit(t *testing.T) {
+	sess := mcpserver.NewSession(mcpserver.Config{
+		GS2Bin:   os.Args[0],
+		ChildEnv: append(os.Environ(), "GS2_FAKEEMU=1"),
+	})
+	cs := connectMCP(t, sess)
+	res := call(t, cs, "launch", map[string]any{"platform": 2})
+	if res.IsError {
+		t.Fatalf("launch: %s", errText(res))
+	}
+	res = call(t, cs, "quit", map[string]any{})
+	if res.IsError {
+		t.Fatalf("quit: %s", errText(res))
+	}
+	res = call(t, cs, "ping", map[string]any{})
+	if !res.IsError {
+		t.Fatal("expected ping error after quit")
+	}
+}
+
+func TestPingAfterDisconnect(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "gs2.sock")
+	fs := fakeserver.New(path)
+	if err := fs.Start(); err != nil {
+		t.Fatal(err)
+	}
+	sess := mcpserver.NewSession(mcpserver.Config{AttachSocket: path})
+	cs := connectMCP(t, sess)
+	res := call(t, cs, "connect", map[string]any{})
+	if res.IsError {
+		t.Fatalf("connect: %s", errText(res))
+	}
+	_ = fs.Close()
+	res = call(t, cs, "ping", map[string]any{})
+	if !res.IsError {
+		t.Fatal("expected ping error after disconnect")
+	}
+}
+
+func TestDoubleLaunchRejected(t *testing.T) {
+	sess := mcpserver.NewSession(mcpserver.Config{
+		GS2Bin:   os.Args[0],
+		ChildEnv: append(os.Environ(), "GS2_FAKEEMU=1"),
+	})
+	cs := connectMCP(t, sess)
+	res := call(t, cs, "launch", map[string]any{"platform": 2})
+	if res.IsError {
+		t.Fatal(res.Content)
+	}
+	res = call(t, cs, "launch", map[string]any{"platform": 2})
+	if !res.IsError {
+		t.Fatal("expected double-launch error")
+	}
+}
