@@ -10,29 +10,29 @@ The emulator stays JSON-free. This sidecar is a developer tool, not shipped insi
 
 ## Install
 
-Download a binary from [Releases](https://github.com/jawaidbazyar2/gssquared-mcp/releases/latest). CI asset names include a UTC build timestamp, for example `gs2-mcp-linux-amd64-20260821T160000Z`.
+Download a binary from [Releases](https://github.com/jawaidbazyar2/gssquared-mcp/releases/latest). Asset names include the release version, for example `gs2-mcp-linux-amd64-v0.1.2`.
 
 | OS | Asset pattern |
 |----|---------------|
-| macOS Apple Silicon | `gs2-mcp-darwin-arm64-<timestamp>` |
-| macOS Intel | `gs2-mcp-darwin-amd64-<timestamp>` |
-| Linux ARM64 | `gs2-mcp-linux-arm64-<timestamp>` |
-| Linux x86_64 | `gs2-mcp-linux-amd64-<timestamp>` |
-| Windows x86_64 | `gs2-mcp-windows-amd64-<timestamp>.exe` |
+| macOS Apple Silicon | `gs2-mcp-darwin-arm64-<version>` |
+| macOS Intel | `gs2-mcp-darwin-amd64-<version>` |
+| Linux ARM64 | `gs2-mcp-linux-arm64-<version>` |
+| Linux x86_64 | `gs2-mcp-linux-amd64-<version>` |
+| Windows x86_64 | `gs2-mcp-windows-amd64-<version>.exe` |
 
 **macOS**
 
 ```bash
-chmod +x gs2-mcp-darwin-arm64-20260821T160000Z
-mv gs2-mcp-darwin-arm64-20260821T160000Z /usr/local/bin/gs2-mcp
+chmod +x gs2-mcp-darwin-arm64-v0.1.2
+mv gs2-mcp-darwin-arm64-v0.1.2 /usr/local/bin/gs2-mcp
 xattr -d com.apple.quarantine /usr/local/bin/gs2-mcp  # if Gatekeeper blocks it
 ```
 
 **Linux**
 
 ```bash
-chmod +x gs2-mcp-linux-amd64-20260821T160000Z
-sudo mv gs2-mcp-linux-amd64-20260821T160000Z /usr/local/bin/gs2-mcp
+chmod +x gs2-mcp-linux-amd64-v0.1.2
+sudo mv gs2-mcp-linux-amd64-v0.1.2 /usr/local/bin/gs2-mcp
 ```
 
 **Windows**
