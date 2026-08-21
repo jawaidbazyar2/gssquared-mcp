@@ -7,6 +7,10 @@ import (
 	"syscall"
 )
 
+func processAlive(cmd *exec.Cmd) bool {
+	return cmd.Process.Signal(syscall.Signal(0)) == nil
+}
+
 func setPgid(cmd *exec.Cmd) {
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 }

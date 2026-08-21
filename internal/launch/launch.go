@@ -7,7 +7,6 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strconv"
-	"syscall"
 	"time"
 )
 
@@ -64,8 +63,7 @@ func (p *Process) Alive() bool {
 	if p == nil || p.Cmd == nil || p.Cmd.Process == nil {
 		return false
 	}
-	err := p.Cmd.Process.Signal(syscall.Signal(0))
-	return err == nil
+	return processAlive(p.Cmd)
 }
 
 func (p *Process) Reap(grace time.Duration) error {
