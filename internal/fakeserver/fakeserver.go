@@ -209,6 +209,15 @@ func (s *Server) serve(conn net.Conn) {
 				for i, h := range hits {
 					binary.LittleEndian.PutUint32(reply[4+i*4:], h)
 				}
+			case types.LOADMEM:
+				loaded, errCode, errMsg := s.loadMem(payload)
+				if errCode != 0 {
+					replyType = types.ERROR
+					reply = wire.PackError(errCode, errMsg)
+					break
+				}
+				reply = make([]byte, 4)
+				binary.LittleEndian.PutUint32(reply, loaded)
 			case types.GET_REGS:
 				reply = make([]byte, types.TraceEntrySize)
 			case types.GET_TRACE:
@@ -330,6 +339,33 @@ func (s *Server) readMem(domain, addr, n uint32) []byte {
 		}
 	}
 	return out
+}
+
+func (s *Server) loadMem(payload []byte) (loaded uint32, errCode uint32, errMsg string) {
+	if len(payload) < 16 {
+		return 0, types.E_BAD_LENGTH, "LOADMEM payload too short"
+	}
+	domain := binary.LittleEndian.Uint32(payload[0:4])
+	addr := binary.LittleEndian.Uint32(payload[4:8])
+	fileOffset := binary.LittleEndian.Uint32(payload[8:12])
+	maxLength := binary.LittleEndian.Uint32(payload[12:16])
+	path := string(payload[16:])
+	if path == "" {
+		return 0, types.E_BAD_LENGTH, "LOADMEM empty path"
+	}
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return 0, types.E_INTERNAL, "LOADMEM failed to open file"
+	}
+	if fileOffset > uint32(len(data)) {
+		return 0, types.E_BAD_LENGTH, "LOADMEM file_offset past EOF"
+	}
+	slice := data[fileOffset:]
+	if maxLength > 0 && uint32(len(slice)) > maxLength {
+		slice = slice[:maxLength]
+	}
+	s.writeMem(domain, addr, slice)
+	return uint32(len(slice)), 0, ""
 }
 
 func (s *Server) findMem(payload []byte) []uint32 {

@@ -96,7 +96,7 @@ func TestListTools(t *testing.T) {
 		"launch": true, "connect": true, "hello": true, "ping": true, "quit": true,
 		"get_status": true, "reset": true, "pause": true, "continue_exec": true, "step_into": true,
 		"get_trace": true, "get_regs": true, "set_regs": true, "read_mem": true, "write_mem": true,
-		"find_mem": true, "bp_set": true, "bp_clear": true, "bp_clear_all": true, "bp_enable": true,
+		"find_mem": true, "load_mem": true, "bp_set": true, "bp_clear": true, "bp_clear_all": true, "bp_enable": true,
 		"bp_list": true, "wait_event": true, "wait_stopped": true, "key_event": true, "key_down": true,
 		"key_up": true, "tap_key": true, "type_text": true, "paste_text": true, "state_get": true, "state_set": true,
 		"video_text": true, "mount": true, "unmount": true,
@@ -233,6 +233,31 @@ func TestLaunchRoundTrip(t *testing.T) {
 	decodeOut(t, res, &mem)
 	if mem.Hex != "aabbcc" {
 		t.Fatalf("hex %s", mem.Hex)
+	}
+
+	blob := []byte{0xDE, 0xAD, 0xBE, 0xEF, 0x01, 0x02}
+	binPath := filepath.Join(t.TempDir(), "payload.bin")
+	if err := os.WriteFile(binPath, blob, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	res = call(t, cs, "load_mem", map[string]any{"address": 0x2000, "path": binPath, "file_offset": 2, "max_length": 3})
+	if res.IsError {
+		t.Fatal(res.Content)
+	}
+	var loaded struct {
+		BytesLoaded uint32 `json:"bytes_loaded"`
+	}
+	decodeOut(t, res, &loaded)
+	if loaded.BytesLoaded != 3 {
+		t.Fatalf("bytes_loaded %d", loaded.BytesLoaded)
+	}
+	res = call(t, cs, "read_mem", map[string]any{"address": 0x2000, "length": 3})
+	if res.IsError {
+		t.Fatal(res.Content)
+	}
+	decodeOut(t, res, &mem)
+	if mem.Hex != "beef01" {
+		t.Fatalf("load_mem hex %s", mem.Hex)
 	}
 
 	res = call(t, cs, "bp_set", map[string]any{"kind": "EXEC", "address": 0x300})

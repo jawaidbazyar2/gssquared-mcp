@@ -14,7 +14,7 @@ import (
 
 const Version = "v0.1.0"
 
-const instructions = `GSSquared debug sidecar. Call launch first (unless attach mode via --socket) to spawn the emulator with a private Unix socket. One emulator at a time. After bp_set, step_into, or pause, call wait_stopped for EVT_STOPPED. Use quit (protocol QUIT) instead of killing the process. Prefer absolute paths for mount. MEGAII / MEGAII_RAW / ENSONIQ domains are Apple IIgs only. Do not invent workflows in the server — host-driven imperative commands only.`
+const instructions = `GSSquared debug sidecar. Call launch first (unless attach mode via --socket) to spawn the emulator with a private Unix socket. One emulator at a time. After bp_set, step_into, or pause, call wait_stopped for EVT_STOPPED. Use quit (protocol QUIT) instead of killing the process. Prefer absolute paths for mount and load_mem. MEGAII / MEGAII_RAW / ENSONIQ domains are Apple IIgs only. Do not invent workflows in the server — host-driven imperative commands only.`
 
 func NewServer(s *Session) *mcp.Server {
 	srv := mcp.NewServer(&mcp.Implementation{Name: "gs2-debug", Version: Version}, &mcp.ServerOptions{
@@ -36,6 +36,7 @@ func NewServer(s *Session) *mcp.Server {
 	mcp.AddTool(srv, &mcp.Tool{Name: "read_mem", Description: "READMEM. domain: MAIN, MEGAII (IIgs), ENSONIQ (IIgs DOC RAM), MAIN_RAW, MEGAII_RAW (IIgs). address and length are integers. Returns hex."}, s.toolReadMem)
 	mcp.AddTool(srv, &mcp.Tool{Name: "write_mem", Description: "WRITEMEM. data is a hex string. Same domains as read_mem. data must be non-empty."}, s.toolWriteMem)
 	mcp.AddTool(srv, &mcp.Tool{Name: "find_mem", Description: "FINDMEM: search a window for a hex pattern; optional hex mask (cleared bits are wildcards). Returns hit addresses."}, s.toolFindMem)
+	mcp.AddTool(srv, &mcp.Tool{Name: "load_mem", Description: "LOADMEM: load a host binary file into a memory domain at address. Prefer an absolute path (the emulator, not this sidecar, reads the file). file_offset skips leading file bytes (0=start). max_length caps bytes (0=through EOF). Same domains as read_mem. Returns bytes_loaded."}, s.toolLoadMem)
 	mcp.AddTool(srv, &mcp.Tool{Name: "bp_set", Description: "BP_SET: create EXEC/DATA/IO breakpoint. kind EXEC/DATA/IO. access NONE/R/W/RW (required for DATA/IO). IO watches $C000–$C0FF in banks 00/01/E0/E1 only. Returns id."}, s.toolBpSet)
 	mcp.AddTool(srv, &mcp.Tool{Name: "bp_clear", Description: "BP_CLEAR one breakpoint by id."}, s.toolBpClear)
 	mcp.AddTool(srv, &mcp.Tool{Name: "bp_clear_all", Description: "BP_CLEAR_ALL user breakpoints (shared with the built-in debugger). RESET does not clear them."}, s.toolBpClearAll)
@@ -451,6 +452,34 @@ func (s *Session) toolFindMem(_ context.Context, _ *mcp.CallToolRequest, in find
 		hits = []uint32{}
 	}
 	return nil, findOut{Hits: hits}, nil
+}
+
+type loadIn struct {
+	Domain     string `json:"domain,omitempty" jsonschema:"MAIN, MEGAII, ENSONIQ, MAIN_RAW, MEGAII_RAW (default MAIN)"`
+	Address    uint32 `json:"address" jsonschema:"destination base address"`
+	Path       string `json:"path" jsonschema:"absolute host filesystem path; the emulator reads the file"`
+	FileOffset uint32 `json:"file_offset,omitempty" jsonschema:"byte offset into the host file; 0 = start"`
+	MaxLength  uint32 `json:"max_length,omitempty" jsonschema:"max bytes to load; 0 = through EOF"`
+}
+
+type loadOut struct {
+	BytesLoaded uint32 `json:"bytes_loaded"`
+}
+
+func (s *Session) toolLoadMem(_ context.Context, _ *mcp.CallToolRequest, in loadIn) (*mcp.CallToolResult, loadOut, error) {
+	dom, err := parseDomain(in.Domain)
+	if err != nil {
+		return fail[loadOut](err)
+	}
+	c, err := s.cl()
+	if err != nil {
+		return fail[loadOut](err)
+	}
+	n, err := c.LoadMem(dom, in.Address, in.Path, in.FileOffset, in.MaxLength)
+	if err != nil {
+		return fail[loadOut](err)
+	}
+	return nil, loadOut{BytesLoaded: n}, nil
 }
 
 type bpSetIn struct {

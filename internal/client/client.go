@@ -328,6 +328,20 @@ func (c *Client) WriteMem(domain, address uint32, data []byte) error {
 	return c.expectEmpty(types.WRITEMEM, wire.PackWriteMem(domain, address, data), "WRITEMEM")
 }
 
+func (c *Client) LoadMem(domain, address uint32, path string, fileOffset, maxLength uint32) (uint32, error) {
+	if err := c.requireHello("load_mem"); err != nil {
+		return 0, err
+	}
+	if path == "" {
+		return 0, fmt.Errorf("path must be non-empty")
+	}
+	reply, err := c.Request(types.LOADMEM, wire.PackLoadMem(domain, address, fileOffset, maxLength, []byte(path)), 0)
+	if err != nil {
+		return 0, err
+	}
+	return wire.UnpackLoadMem(reply)
+}
+
 func (c *Client) FindMem(domain, address, length uint32, pattern, mask []byte, maxHits uint32) ([]uint32, error) {
 	if err := c.requireHello("find_mem"); err != nil {
 		return nil, err

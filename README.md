@@ -98,7 +98,7 @@ Same `mcpServers` object in `claude_desktop_config.json` (macOS: `~/Library/Appl
 
 ## Tools
 
-Call `launch` first (unless `--socket` attach mode). One emulator at a time. After `bp_set` / `step_into` / `pause`, use `wait_stopped`. Prefer `quit` over killing the process. `mount` paths should be absolute.
+Call `launch` first (unless `--socket` attach mode). One emulator at a time. After `bp_set` / `step_into` / `pause`, use `wait_stopped`. Prefer `quit` over killing the process. `mount` and `load_mem` paths should be absolute.
 
 | Tool | Purpose |
 |------|---------|
@@ -107,7 +107,7 @@ Call `launch` first (unless `--socket` attach mode). One emulator at a time. Aft
 | `hello` / `ping` / `quit` | Handshake, liveness, force-quit + reap |
 | `get_status` / `reset` / `pause` / `continue_exec` / `step_into` | Run-control |
 | `get_trace` / `get_regs` / `set_regs` | CPU |
-| `read_mem` / `write_mem` / `find_mem` | Memory (hex blobs) |
+| `read_mem` / `write_mem` / `find_mem` / `load_mem` | Memory (hex blobs; `load_mem` loads a host file by path) |
 | `bp_set` / `bp_clear` / `bp_clear_all` / `bp_enable` / `bp_list` | Breakpoints |
 | `wait_event` / `wait_stopped` | Unsolicited EVENT frames |
 | `key_event` / `key_down` / `key_up` / `tap_key` / `type_text` / `paste_text` | Keyboard |

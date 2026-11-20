@@ -163,6 +163,23 @@ func PackWriteMem(domain, address uint32, data []byte) []byte {
 	return b
 }
 
+func PackLoadMem(domain, address, fileOffset, maxLength uint32, path []byte) []byte {
+	b := make([]byte, 16+len(path))
+	binary.LittleEndian.PutUint32(b[0:4], domain)
+	binary.LittleEndian.PutUint32(b[4:8], address)
+	binary.LittleEndian.PutUint32(b[8:12], fileOffset)
+	binary.LittleEndian.PutUint32(b[12:16], maxLength)
+	copy(b[16:], path)
+	return b
+}
+
+func UnpackLoadMem(payload []byte) (uint32, error) {
+	if len(payload) != 4 {
+		return 0, fmt.Errorf("LOADMEM reply length %d, expected 4", len(payload))
+	}
+	return binary.LittleEndian.Uint32(payload), nil
+}
+
 func PackFindMem(domain, address, length, maxHits uint32, pattern, mask []byte) []byte {
 	flags := uint32(0)
 	body := append([]byte{}, pattern...)

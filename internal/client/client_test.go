@@ -4,6 +4,7 @@ import (
 	"encoding/binary"
 	"io"
 	"net"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -68,6 +69,46 @@ func TestReadWriteFindMem(t *testing.T) {
 	}
 	if len(hits) != 1 || hits[0] != 0x401 {
 		t.Fatalf("%v", hits)
+	}
+}
+
+func TestLoadMem(t *testing.T) {
+	_, c := startFake(t)
+	blob := []byte{0x11, 0x22, 0x33, 0x44, 0x55}
+	path := filepath.Join(t.TempDir(), "payload.bin")
+	if err := os.WriteFile(path, blob, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	n, err := c.LoadMem(types.MEM_MAIN, 0x2000, path, 1, 3)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n != 3 {
+		t.Fatalf("bytes_loaded %d", n)
+	}
+	got, err := c.ReadMem(types.MEM_MAIN, 0x2000, 3)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(got) != string(blob[1:4]) {
+		t.Fatalf("%x", got)
+	}
+	n, err = c.LoadMem(types.MEM_MAIN, 0x3000, path, 0, 0)
+	if err != nil || n != uint32(len(blob)) {
+		t.Fatalf("whole file %d %v", n, err)
+	}
+	_, err = c.LoadMem(types.MEM_MAIN, 0x2000, path, uint32(len(blob)+1), 0)
+	pe, ok := err.(*client.ProtocolError)
+	if !ok || pe.Code != types.E_BAD_LENGTH {
+		t.Fatalf("file_offset past EOF: %v", err)
+	}
+	_, err = c.LoadMem(types.MEM_MAIN, 0x2000, filepath.Join(t.TempDir(), "missing.bin"), 0, 0)
+	pe, ok = err.(*client.ProtocolError)
+	if !ok || pe.Code != types.E_INTERNAL {
+		t.Fatalf("missing file: %v", err)
+	}
+	if _, err := c.LoadMem(types.MEM_MAIN, 0x2000, "", 0, 0); err == nil {
+		t.Fatal("expected empty path error")
 	}
 }
 

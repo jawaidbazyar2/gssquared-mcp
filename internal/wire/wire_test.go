@@ -32,6 +32,24 @@ func TestBpSetSize(t *testing.T) {
 	}
 }
 
+func TestLoadMemPack(t *testing.T) {
+	path := []byte("/tmp/payload.bin")
+	raw := wire.PackLoadMem(types.MEM_MAIN, 0x2000, 512, 256, path)
+	if len(raw) != 16+len(path) {
+		t.Fatalf("len=%d", len(raw))
+	}
+	if string(raw[16:]) != string(path) {
+		t.Fatalf("path %q", raw[16:])
+	}
+	n, err := wire.UnpackLoadMem([]byte{0x80, 0x00, 0x00, 0x00})
+	if err != nil || n != 0x80 {
+		t.Fatalf("%d %v", n, err)
+	}
+	if _, err := wire.UnpackLoadMem([]byte{1, 2}); err == nil {
+		t.Fatal("expected short reply error")
+	}
+}
+
 func TestFindMemPackMask(t *testing.T) {
 	no := wire.PackFindMem(0, 0x400, 0x100, 16, []byte{0xAA, 0xBB}, nil)
 	if len(no) != 24+2 {
