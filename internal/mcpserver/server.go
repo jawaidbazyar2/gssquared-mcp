@@ -12,7 +12,7 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
-const Version = "v0.1.0"
+const Version = "v0.1.5"
 
 const instructions = `GSSquared debug sidecar. Call launch first (unless attach mode via --socket) to spawn the emulator with a private Unix socket. One emulator at a time. After bp_set, step_into, or pause, call wait_stopped for EVT_STOPPED. Use quit (protocol QUIT) instead of killing the process. Prefer absolute paths for mount and load_mem. MEGAII / MEGAII_RAW / ENSONIQ domains are Apple IIgs only. Do not invent workflows in the server — host-driven imperative commands only.`
 

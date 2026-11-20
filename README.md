@@ -10,7 +10,7 @@ The emulator stays JSON-free. This sidecar is a developer tool, not shipped insi
 
 ## Install
 
-Download a binary from [Releases](https://github.com/jawaidbazyar2/gssquared-mcp/releases/latest). Asset names include the release version, for example `gs2-mcp-linux-amd64-v0.1.2`.
+Download a binary from [Releases](https://github.com/jawaidbazyar2/gssquared-mcp/releases/latest). Asset names include the release version, for example `gs2-mcp-linux-amd64-v0.1.5`.
 
 | OS | Asset pattern |
 |----|---------------|
@@ -23,23 +23,23 @@ Download a binary from [Releases](https://github.com/jawaidbazyar2/gssquared-mcp
 **macOS**
 
 ```bash
-chmod +x gs2-mcp-darwin-arm64-v0.1.2
-mv gs2-mcp-darwin-arm64-v0.1.2 /usr/local/bin/gs2-mcp
+chmod +x gs2-mcp-darwin-arm64-v0.1.5
+mv gs2-mcp-darwin-arm64-v0.1.5 /usr/local/bin/gs2-mcp
 xattr -d com.apple.quarantine /usr/local/bin/gs2-mcp  # if Gatekeeper blocks it
 ```
 
 **Linux**
 
 ```bash
-chmod +x gs2-mcp-linux-amd64-v0.1.2
-sudo mv gs2-mcp-linux-amd64-v0.1.2 /usr/local/bin/gs2-mcp
+chmod +x gs2-mcp-linux-amd64-v0.1.5
+sudo mv gs2-mcp-linux-amd64-v0.1.5 /usr/local/bin/gs2-mcp
 ```
 
 **Windows**
 
 Download the `.exe`, rename to `gs2-mcp.exe`, and put it somewhere on your `PATH`.
 
-New releases are published automatically when a `v*` tag is pushed (for example `v0.1.2`).
+New releases are published automatically when a `v*` tag is pushed (for example `v0.1.5`).
 
 ## Build
 
