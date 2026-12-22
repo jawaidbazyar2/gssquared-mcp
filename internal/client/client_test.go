@@ -249,9 +249,11 @@ func TestHelloRequired(t *testing.T) {
 }
 
 func TestQuit(t *testing.T) {
-	_, c := startFake(t)
-	if err := c.Quit(); err != nil {
-		t.Fatal(err)
+	for i := 0; i < 50; i++ {
+		_, c := startFake(t)
+		if err := c.Quit(); err != nil {
+			t.Fatalf("quit %d: %v", i, err)
+		}
 	}
 }
 

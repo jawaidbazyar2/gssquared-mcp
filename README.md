@@ -10,7 +10,7 @@ The emulator stays JSON-free. This sidecar is a developer tool, not shipped insi
 
 ## Install
 
-Download a binary from [Releases](https://github.com/jawaidbazyar2/gssquared-mcp/releases/latest). Asset names include the release version, for example `gs2-mcp-linux-amd64-v0.1.6`.
+Download a binary from [Releases](https://github.com/jawaidbazyar2/gssquared-mcp/releases/latest). Asset names include the release version, for example `gs2-mcp-linux-amd64-v0.1.7`.
 
 | OS | Asset pattern |
 |----|---------------|
@@ -23,16 +23,16 @@ Download a binary from [Releases](https://github.com/jawaidbazyar2/gssquared-mcp
 **macOS**
 
 ```bash
-chmod +x gs2-mcp-darwin-arm64-v0.1.6
-mv gs2-mcp-darwin-arm64-v0.1.6 /usr/local/bin/gs2-mcp
+chmod +x gs2-mcp-darwin-arm64-v0.1.7
+mv gs2-mcp-darwin-arm64-v0.1.7 /usr/local/bin/gs2-mcp
 xattr -d com.apple.quarantine /usr/local/bin/gs2-mcp  # if Gatekeeper blocks it
 ```
 
 **Linux**
 
 ```bash
-chmod +x gs2-mcp-linux-amd64-v0.1.6
-sudo mv gs2-mcp-linux-amd64-v0.1.6 /usr/local/bin/gs2-mcp
+chmod +x gs2-mcp-linux-amd64-v0.1.7
+sudo mv gs2-mcp-linux-amd64-v0.1.7 /usr/local/bin/gs2-mcp
 ```
 
 **Windows**
@@ -47,8 +47,8 @@ Do **not** build release assets locally, on the GSSquared Windows/Linux SSH host
 
 ```bash
 # after Version in internal/mcpserver/server.go matches the tag
-git tag v0.1.6
-git push origin v0.1.6
+git tag v0.1.7
+git push origin v0.1.7
 ```
 
 ## Build

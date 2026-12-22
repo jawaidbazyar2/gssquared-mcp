@@ -592,22 +592,33 @@ func (c *Client) Request(typeWord uint32, payload []byte, timeout time.Duration)
 	}
 	select {
 	case pr := <-ch:
-		if pr.err != nil {
-			return nil, pr.err
-		}
-		if pr.fr.Type == types.ERROR {
-			code, msg := wire.UnpackError(pr.fr.Payload)
-			return nil, &ProtocolError{Code: code, Message: msg}
-		}
-		if pr.fr.Type != typeWord {
-			return nil, fmt.Errorf("type mismatch: got 0x%08x, want 0x%08x", pr.fr.Type, typeWord)
-		}
-		return pr.fr.Payload, nil
+		return c.finishReply(pr, typeWord)
 	case <-timer:
 		return nil, fmt.Errorf("request timed out")
 	case <-c.closed:
-		return nil, c.fail("connection closed")
+		// QUIT may close the socket immediately after the reply. Prefer a
+		// reply that already arrived over the close notification.
+		select {
+		case pr := <-ch:
+			return c.finishReply(pr, typeWord)
+		default:
+			return nil, c.fail("connection closed")
+		}
 	}
+}
+
+func (c *Client) finishReply(pr pendingReply, typeWord uint32) ([]byte, error) {
+	if pr.err != nil {
+		return nil, pr.err
+	}
+	if pr.fr.Type == types.ERROR {
+		code, msg := wire.UnpackError(pr.fr.Payload)
+		return nil, &ProtocolError{Code: code, Message: msg}
+	}
+	if pr.fr.Type != typeWord {
+		return nil, fmt.Errorf("type mismatch: got 0x%08x, want 0x%08x", pr.fr.Type, typeWord)
+	}
+	return pr.fr.Payload, nil
 }
 
 func (c *Client) expectEmpty(typeWord uint32, payload []byte, name string) error {
