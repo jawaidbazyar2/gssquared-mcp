@@ -411,6 +411,25 @@ func (c *Client) KeyEvent(down bool, scancode, mod uint32) error {
 	return c.expectEmpty(types.KEYEVENT, wire.PackKeyEvent(down, scancode, mod), "KEYEVENT")
 }
 
+func (c *Client) MouseEvent(kind uint32, x, y float32, button, space uint32) error {
+	if err := c.requireHello("mouse_event"); err != nil {
+		return err
+	}
+	return c.expectEmpty(types.MOUSEEVENT, wire.PackMouseEvent(kind, x, y, button, space), "MOUSEEVENT")
+}
+
+func (c *Client) MouseMove(x, y float32, space uint32) error {
+	return c.MouseEvent(types.MOUSE_KIND_MOVE, x, y, 1, space)
+}
+
+func (c *Client) MouseDown(x, y float32, button, space uint32) error {
+	return c.MouseEvent(types.MOUSE_KIND_DOWN, x, y, button, space)
+}
+
+func (c *Client) MouseUp(x, y float32, button, space uint32) error {
+	return c.MouseEvent(types.MOUSE_KIND_UP, x, y, button, space)
+}
+
 func (c *Client) KeyDown(scancode, mod uint32) error {
 	return c.KeyEvent(true, scancode, mod)
 }

@@ -98,7 +98,8 @@ func TestListTools(t *testing.T) {
 		"get_trace": true, "get_regs": true, "set_regs": true, "read_mem": true, "write_mem": true,
 		"find_mem": true, "load_mem": true, "bp_set": true, "bp_clear": true, "bp_clear_all": true, "bp_enable": true,
 		"bp_list": true, "wait_event": true, "wait_stopped": true, "key_event": true, "key_down": true,
-		"key_up": true, "tap_key": true, "type_text": true, "paste_text": true, "state_get": true, "state_set": true,
+		"key_up": true, "tap_key": true, "type_text": true, "paste_text": true, "mouse_event": true,
+		"mouse_move": true, "mouse_down": true, "mouse_up": true, "state_get": true, "state_set": true,
 		"video_text": true, "mount": true, "unmount": true,
 	}
 	got := map[string]bool{}
@@ -277,6 +278,22 @@ func TestLaunchRoundTrip(t *testing.T) {
 	if res.IsError {
 		t.Fatal(res.Content)
 	}
+	res = call(t, cs, "mouse_move", map[string]any{"x": 100, "y": 200})
+	if res.IsError {
+		t.Fatal(res.Content)
+	}
+	res = call(t, cs, "mouse_event", map[string]any{"kind": "DOWN", "x": 23, "y": 7, "space": "EM"})
+	if res.IsError {
+		t.Fatal(res.Content)
+	}
+	res = call(t, cs, "mouse_up", map[string]any{"x": 23, "y": 7, "space": "EM"})
+	if res.IsError {
+		t.Fatal(res.Content)
+	}
+	res = call(t, cs, "mouse_event", map[string]any{"kind": "MOVE", "x": 0, "y": 0, "space": "guest"})
+	if !res.IsError {
+		t.Fatal("expected bad mouse space")
+	}
 
 	res = call(t, cs, "quit", map[string]any{})
 	if res.IsError {
@@ -387,5 +404,40 @@ func TestDoubleLaunchRejected(t *testing.T) {
 	res = call(t, cs, "launch", map[string]any{"platform": 2})
 	if !res.IsError {
 		t.Fatal("expected double-launch error")
+	}
+}
+
+func TestRasterBreakpoints(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "gs2.sock")
+	fs := fakeserver.New(path)
+	if err := fs.Start(); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = fs.Close() })
+	cs := connectMCP(t, mcpserver.NewSession(mcpserver.Config{AttachSocket: path}))
+	if res := call(t, cs, "connect", map[string]any{}); res.IsError {
+		t.Fatal(res.Content)
+	}
+	for _, args := range []map[string]any{{"kind": "RASTER", "v": 0}, {"kind": "RASTER", "h": 35}} {
+		if res := call(t, cs, "bp_set", args); res.IsError {
+			t.Fatal(res.Content)
+		}
+	}
+	var list struct {
+		Breakpoints []struct {
+			Kind    string
+			V, H    *uint16
+			Address uint32
+		}
+	}
+	decodeOut(t, call(t, cs, "bp_list", map[string]any{}), &list)
+	b := list.Breakpoints
+	if len(b) != 2 || b[0].Kind != "RASTER" || b[0].V == nil || *b[0].V != 0 || b[0].H == nil || *b[0].H != 0 || b[1].V != nil || b[1].H == nil || *b[1].H != 35 || b[1].Address != 0xffff0023 {
+		t.Fatalf("%+v", list)
+	}
+	for _, args := range []map[string]any{{"kind": "EXEC"}, {"kind": "RASTER"}, {"kind": "RASTER", "h": 65}, {"kind": "RASTER", "v": 312}, {"kind": "RASTER", "address": 0, "v": 1}} {
+		if res := call(t, cs, "bp_set", args); !res.IsError {
+			t.Fatalf("accepted %+v", args)
+		}
 	}
 }

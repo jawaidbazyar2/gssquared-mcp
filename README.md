@@ -10,7 +10,7 @@ The emulator stays JSON-free. This sidecar is a developer tool, not shipped insi
 
 ## Install
 
-Download a binary from [Releases](https://github.com/jawaidbazyar2/gssquared-mcp/releases/latest). Asset names include the release version, for example `gs2-mcp-linux-amd64-v0.1.5`.
+Download a binary from [Releases](https://github.com/jawaidbazyar2/gssquared-mcp/releases/latest). Asset names include the release version, for example `gs2-mcp-linux-amd64-v0.1.6`.
 
 | OS | Asset pattern |
 |----|---------------|
@@ -23,23 +23,33 @@ Download a binary from [Releases](https://github.com/jawaidbazyar2/gssquared-mcp
 **macOS**
 
 ```bash
-chmod +x gs2-mcp-darwin-arm64-v0.1.5
-mv gs2-mcp-darwin-arm64-v0.1.5 /usr/local/bin/gs2-mcp
+chmod +x gs2-mcp-darwin-arm64-v0.1.6
+mv gs2-mcp-darwin-arm64-v0.1.6 /usr/local/bin/gs2-mcp
 xattr -d com.apple.quarantine /usr/local/bin/gs2-mcp  # if Gatekeeper blocks it
 ```
 
 **Linux**
 
 ```bash
-chmod +x gs2-mcp-linux-amd64-v0.1.5
-sudo mv gs2-mcp-linux-amd64-v0.1.5 /usr/local/bin/gs2-mcp
+chmod +x gs2-mcp-linux-amd64-v0.1.6
+sudo mv gs2-mcp-linux-amd64-v0.1.6 /usr/local/bin/gs2-mcp
 ```
 
 **Windows**
 
 Download the `.exe`, rename to `gs2-mcp.exe`, and put it somewhere on your `PATH`.
 
-New releases are published automatically when a `v*` tag is pushed (for example `v0.1.5`).
+## Releasing
+
+GitHub Actions (`.github/workflows/release.yml`) is the **only** way to produce release binaries. A `v*` tag on `main` runs tests, cross-compiles `CGO_ENABLED=0` artifacts for darwin-arm64/amd64, linux-arm64/amd64, and windows-amd64, and publishes them on [Releases](https://github.com/jawaidbazyar2/gssquared-mcp/releases) with `SHA256SUMS`.
+
+Do **not** build release assets locally, on the GSSquared Windows/Linux SSH hosts, or with `gh release upload` of hand-built files. Pure-Go cross-compile from Ubuntu is the intended path (unlike GSSquared itself, which needs native packages).
+
+```bash
+# after Version in internal/mcpserver/server.go matches the tag
+git tag v0.1.6
+git push origin v0.1.6
+```
 
 ## Build
 
@@ -111,6 +121,7 @@ Call `launch` first (unless `--socket` attach mode). One emulator at a time. Aft
 | `bp_set` / `bp_clear` / `bp_clear_all` / `bp_enable` / `bp_list` | Breakpoints |
 | `wait_event` / `wait_stopped` | Unsolicited EVENT frames |
 | `key_event` / `key_down` / `key_up` / `tap_key` / `type_text` / `paste_text` | Keyboard |
+| `mouse_event` / `mouse_move` / `mouse_down` / `mouse_up` | Mouse (`space` WINDOW or EM; EM is IIgs Event Manager) |
 | `state_get` / `state_set` | Device blobs |
 | `video_text` | Linearized text page + `lines` |
 | `mount` / `unmount` | Media (`MEDIA_*` status) |
@@ -123,5 +134,11 @@ Domains: `MAIN`, `MEGAII` (IIgs), `ENSONIQ` (IIgs), `MAIN_RAW`, `MEGAII_RAW` (II
 go test ./...
 go test -tags live ./internal/mcpserver/   # real GSSquared; default GS2_BIN=/Users/bazyar/src/gssquared/build/GSSquared
 ```
+
+### Raster breakpoints and stop timing
+
+Pass `{"kind":"RASTER","v":100,"h":35}` to `bp_set` to stop when the scanner crosses line 100, cycle 35. Omit `h` for line start or omit `v` for every line. The scanner includes blanking cycles. Use `bp_list` to inspect the coordinates. A missing `v` means every line.
+
+Call `wait_stopped` after continuing. With timing support, every stop includes `h`, `v`, and `c14m` (absolute 14 MHz ticks). Subtract two counts from the same emulation clock to measure elapsed time. Raster stops also include `trigger_h` and `trigger_v` because the CPU finishes the instruction before stopping. Older servers omit timing.
 
 Wire contract: [DebugProtocol.md](DebugProtocol.md). Design notes: [GS2_Debug_MCP.md](GS2_Debug_MCP.md).

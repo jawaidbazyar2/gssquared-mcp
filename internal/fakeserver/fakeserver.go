@@ -166,7 +166,7 @@ func (s *Server) serve(conn net.Conn) {
 				binary.LittleEndian.PutUint32(reply[4:8], s.PlatformID)
 				s.mu.Unlock()
 			case types.RESET, types.PAUSE, types.CONTINUE, types.STEP_INTO, types.SET_REGS,
-				types.KEYEVENT, types.PASTE_TEXT, types.WRITEMEM, types.BP_CLEAR, types.BP_CLEAR_ALL, types.BP_ENABLE:
+				types.KEYEVENT, types.PASTE_TEXT, types.MOUSEEVENT, types.WRITEMEM, types.BP_CLEAR, types.BP_CLEAR_ALL, types.BP_ENABLE:
 				if typeWord == types.PAUSE {
 					s.mu.Lock()
 					s.Mode = types.EXEC_PAUSED

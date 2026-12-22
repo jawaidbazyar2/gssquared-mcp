@@ -162,6 +162,15 @@ func TestRegsTraceVideoKeys(t *testing.T) {
 	if err := c.PasteText(nil); err != nil {
 		t.Fatal(err)
 	}
+	if err := c.MouseMove(100, 200, types.MOUSE_SPACE_WINDOW); err != nil {
+		t.Fatal(err)
+	}
+	if err := c.MouseDown(23, 7, 1, types.MOUSE_SPACE_EM); err != nil {
+		t.Fatal(err)
+	}
+	if err := c.MouseUp(23, 7, 1, types.MOUSE_SPACE_EM); err != nil {
+		t.Fatal(err)
+	}
 	if _, err := c.StateGet(types.DEVICE_ID_ENSONIQ); err != nil {
 		t.Fatal(err)
 	}

@@ -1,7 +1,9 @@
 package wire_test
 
 import (
+	"encoding/binary"
 	"encoding/hex"
+	"math"
 	"os"
 	"path/filepath"
 	"testing"
@@ -22,6 +24,28 @@ func TestSetRegsRoundtrip(t *testing.T) {
 	}
 	if out.Mask != in.Mask || out.PC != in.PC || out.A != in.A || out.E != in.E {
 		t.Fatalf("%+v vs %+v", out, in)
+	}
+}
+
+func TestPackMouseEvent(t *testing.T) {
+	raw := wire.PackMouseEvent(types.MOUSE_KIND_DOWN, 100.5, 200.25, 1, types.MOUSE_SPACE_EM)
+	if len(raw) != 20 {
+		t.Fatalf("len=%d", len(raw))
+	}
+	if binary.LittleEndian.Uint32(raw[0:4]) != types.MOUSE_KIND_DOWN {
+		t.Fatal("kind")
+	}
+	if math.Float32frombits(binary.LittleEndian.Uint32(raw[4:8])) != 100.5 {
+		t.Fatal("x")
+	}
+	if math.Float32frombits(binary.LittleEndian.Uint32(raw[8:12])) != 200.25 {
+		t.Fatal("y")
+	}
+	if binary.LittleEndian.Uint32(raw[12:16]) != 1 {
+		t.Fatal("button")
+	}
+	if binary.LittleEndian.Uint32(raw[16:20]) != types.MOUSE_SPACE_EM {
+		t.Fatal("space")
 	}
 }
 
@@ -169,5 +193,24 @@ func TestBpListUnpack(t *testing.T) {
 	}
 	if len(list) != 1 || list[0].Kind != types.BP_KIND_IO {
 		t.Fatalf("%+v", list)
+	}
+}
+
+func TestStopTiming(t *testing.T) {
+	data := make([]byte, 84)
+	data[28] = 40
+	data[74] = 100
+	const ticks = uint64(1<<46 + 77)
+	binary.LittleEndian.PutUint64(data[76:], ticks)
+	st, err := wire.UnpackStopped(data)
+	if err != nil || st.H == nil || *st.H != 0 || st.V == nil || *st.V != 100 || st.C14M == nil || *st.C14M != ticks {
+		t.Fatalf("%+v %v", st, err)
+	}
+	legacy, err := wire.UnpackStopped(data[:72])
+	if err != nil || legacy.H != nil || legacy.V != nil || legacy.C14M != nil {
+		t.Fatalf("%+v %v", legacy, err)
+	}
+	if _, err := wire.UnpackStopped(data[:83]); err == nil {
+		t.Fatal("accepted truncated timing")
 	}
 }

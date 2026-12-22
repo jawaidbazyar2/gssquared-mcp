@@ -3,6 +3,7 @@ package wire
 import (
 	"encoding/binary"
 	"fmt"
+	"math"
 
 	"github.com/gssquared/gssquared-mcp/internal/types"
 )
@@ -73,6 +74,8 @@ type BpInfo struct {
 }
 
 type StoppedEvent struct {
+	H, V          *uint16
+	C14M          *uint64
 	Reason        uint32
 	BpID          uint32
 	PC            uint32
@@ -404,6 +407,17 @@ func PackKeyEvent(down bool, scancode, mod uint32) []byte {
 	return b
 }
 
+// PackMouseEvent always sends the 20-byte form (kind, x, y, button, space).
+func PackMouseEvent(kind uint32, x, y float32, button, space uint32) []byte {
+	b := make([]byte, 20)
+	binary.LittleEndian.PutUint32(b[0:4], kind)
+	binary.LittleEndian.PutUint32(b[4:8], math.Float32bits(x))
+	binary.LittleEndian.PutUint32(b[8:12], math.Float32bits(y))
+	binary.LittleEndian.PutUint32(b[12:16], button)
+	binary.LittleEndian.PutUint32(b[16:20], space)
+	return b
+}
+
 func PackStateGet(deviceID uint32) []byte {
 	b := make([]byte, 4)
 	binary.LittleEndian.PutUint32(b, deviceID)
@@ -533,17 +547,29 @@ func UnpackStopped(data []byte) (StoppedEvent, error) {
 		ExecutionMode: binary.LittleEndian.Uint32(data[24:28]),
 	}
 	traceSize := binary.LittleEndian.Uint32(data[28:32])
+	if traceSize > uint32(len(data)-types.StoppedHeader) {
+		return StoppedEvent{}, fmt.Errorf("EVT_STOPPED truncated trace")
+	}
+	end := types.StoppedHeader + int(traceSize)
 	if traceSize > 0 {
-		end := 32 + int(traceSize)
-		if len(data) < end {
-			return StoppedEvent{}, fmt.Errorf("EVT_STOPPED truncated trace")
-		}
 		st.Trace = append([]byte{}, data[32:end]...)
 		if len(st.Trace) == types.TraceEntrySize {
 			ent, err := UnpackTraceEntry(st.Trace)
 			if err == nil {
 				st.TraceEntry = ent
 			}
+		}
+	}
+	// Older emulators end the event immediately after the trace.
+	if timing := data[end:]; len(timing) != 0 {
+		if len(timing) < 12 {
+			return StoppedEvent{}, fmt.Errorf("EVT_STOPPED truncated timing")
+		}
+		h, v := binary.LittleEndian.Uint16(timing), binary.LittleEndian.Uint16(timing[2:])
+		ticks := binary.LittleEndian.Uint64(timing[4:])
+		st.C14M = &ticks
+		if h != 0xffff || v != 0xffff {
+			st.H, st.V = &h, &v
 		}
 	}
 	return st, nil

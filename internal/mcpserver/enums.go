@@ -130,8 +130,54 @@ func parseKind(s string) (uint8, error) {
 		return types.BP_KIND_DATA, nil
 	case "IO":
 		return types.BP_KIND_IO, nil
+	case "RASTER":
+		return types.BP_KIND_RASTER, nil
 	default:
-		return 0, fmt.Errorf("unknown kind %q (EXEC, DATA, IO)", s)
+		return 0, fmt.Errorf("unknown kind %q (EXEC, DATA, IO, RASTER)", s)
+	}
+}
+
+func parseMouseKind(s string) (uint32, error) {
+	s = strings.TrimSpace(s)
+	if s == "" {
+		return types.MOUSE_KIND_MOVE, nil
+	}
+	if n, err := strconv.Atoi(s); err == nil {
+		if n < 0 || n > 2 {
+			return 0, fmt.Errorf("mouse kind must be 0-2 (MOVE/DOWN/UP), got %d", n)
+		}
+		return uint32(n), nil
+	}
+	switch strings.ToUpper(s) {
+	case "MOVE", "MOTION":
+		return types.MOUSE_KIND_MOVE, nil
+	case "DOWN":
+		return types.MOUSE_KIND_DOWN, nil
+	case "UP":
+		return types.MOUSE_KIND_UP, nil
+	default:
+		return 0, fmt.Errorf("unknown mouse kind %q (MOVE, DOWN, UP)", s)
+	}
+}
+
+func parseMouseSpace(s string) (uint32, error) {
+	s = strings.TrimSpace(s)
+	if s == "" {
+		return types.MOUSE_SPACE_WINDOW, nil
+	}
+	if n, err := strconv.Atoi(s); err == nil {
+		if n != 0 && n != 1 {
+			return 0, fmt.Errorf("mouse space must be 0 (WINDOW) or 1 (EM), got %d", n)
+		}
+		return uint32(n), nil
+	}
+	switch strings.ToUpper(strings.ReplaceAll(s, " ", "_")) {
+	case "WINDOW", "SDL":
+		return types.MOUSE_SPACE_WINDOW, nil
+	case "EM", "EVENT_MANAGER", "EVENTMANAGER", "SHR":
+		return types.MOUSE_SPACE_EM, nil
+	default:
+		return 0, fmt.Errorf("unknown mouse space %q (WINDOW or EM)", s)
 	}
 }
 
@@ -182,6 +228,8 @@ func kindName(k uint8) string {
 		return "EXEC"
 	case types.BP_KIND_DATA:
 		return "DATA"
+	case types.BP_KIND_RASTER:
+		return "RASTER"
 	case types.BP_KIND_IO:
 		return "IO"
 	default:

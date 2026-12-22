@@ -17,7 +17,7 @@ This document is the source of truth for the wire format. Exploratory notes in `
 - TCP listen/connect (frame is ready; transport comes later).
 - Required request pipelining (header supports it; implementation may allow only one outstanding request).
 - MCP, GDB RSP, or an embedded script runtime.
-- Full debug command set — session meta plus GET_STATUS / RESET / PAUSE / CONTINUE / STEP_INTO / GET_TRACE / GET_REGS / SET_REGS / READMEM / WRITEMEM / FINDMEM / LOADMEM / BP_* / KEYEVENT / PASTE_TEXT / STATE_GET / STATE_SET / VIDEO_TEXT / MOUNT / UNMOUNT / QUIT below.
+- Full debug command set — session meta plus GET_STATUS / RESET / PAUSE / CONTINUE / STEP_INTO / GET_TRACE / GET_REGS / SET_REGS / READMEM / WRITEMEM / FINDMEM / LOADMEM / BP_* / KEYEVENT / PASTE_TEXT / MOUSEEVENT / STATE_GET / STATE_SET / VIDEO_TEXT / MOUNT / UNMOUNT / QUIT below.
 
 ---
 
@@ -193,6 +193,7 @@ Rules:
 | `BP_LIST` | 4 | 5 | `0x00000405` | main | `count` + records |
 | `KEYEVENT` | 5 | 1 | `0x00000501` | protocol (`SDL_PushEvent`) | empty |
 | `PASTE_TEXT` | 5 | 2 | `0x00000502` | main | empty |
+| `MOUSEEVENT` | 5 | 3 | `0x00000503` | protocol (window) or main (EM space) | empty |
 | `STATE_GET` | 6 | 1 | `0x00000601` | main | device-specific blob |
 | `STATE_SET` | 6 | 2 | `0x00000602` | main | empty (or device ack) |
 | `VIDEO_TEXT` | 7 | 1 | `0x00000701` | main | 20-byte header + linearized chars |
@@ -334,7 +335,7 @@ Arm the existing emulator step path: set `execution_mode = EXEC_STEP_INTO` and `
 
 **Success reply** (same `type=STEP_INTO`, echoed `seq`): empty payload. The request only arms the step; it does **not** wait for completion.
 
-**On completion** (after the instruction batch finishes on the main thread): unsolicited `EVENT` `EVT_STOPPED` with `reason = STOP_STEP` and the post-instruction `system_trace_entry_t` snapshot (same 72-byte layout as breakpoint stops). Also emits `EVT_RUN_STATE` when entering `EXEC_STEP_INTO` from another mode.
+**On completion** (after the instruction batch finishes on the main thread): unsolicited `EVENT` `EVT_STOPPED` with `reason = STOP_STEP` and the post-instruction `system_trace_entry_t` snapshot (same layout as breakpoint stops). Also emits `EVT_RUN_STATE` when entering `EXEC_STEP_INTO` from another mode.
 
 **Bounds:** handshake required; payload exactly 4 bytes; `count == 0` → `E_BAD_LENGTH` / `STEP_INTO count must be >= 1`; no machine → `E_INTERNAL` / `no machine`.
 
@@ -615,6 +616,29 @@ Does **not** synthesize SDL key events (use `KEYEVENT` for Control-Reset, Open-A
 
 UTF-8 multibyte is out of scope (same as UI paste). Typically ASCII.
 
+#### `MOUSEEVENT` — main 5, sub 3 (`0x00000503`)
+
+Inject one SDL mouse event (`SDL_PushEvent`), as `KEYEVENT` does for keys. `space` selects the coordinate system.
+
+- `space = 0` (**window**, default): `(x, y)` are SDL **window** coordinates, as a real mouse reports them. Handled on the protocol thread.
+- `space = 1` (**Event Manager**): `(x, y)` are IIgs Event Manager / SHR pixels — `0..639` × `0..199` in 640-column mode, `0..319` × `0..199` in 320-column mode (line-0 SCB bit 7, same as KeyGloo). The main thread inverts `host_to_a2` through the guest content rect and `SDL_RenderCoordinatesToWindow`, then injects the resulting window event. IIgs only.
+
+On a IIgs with the Event Manager running (GS/OS desktop), KeyGloo's mouse sync then walks the guest cursor to that screen point over the next frames, so clients should wait for the guest's cursor position before pressing a button.
+
+**Request payload** (16 or 20 bytes):
+
+| Offset | Size | Field | Description |
+|--------|------|-------|-------------|
+| 0 | 4 | `kind` | `0` = motion, `1` = button down, `2` = button up. |
+| 4 | 4 | `x` | `float32` — window x, or Event Manager x when `space = 1`. |
+| 8 | 4 | `y` | `float32` — window y, or Event Manager y when `space = 1`. |
+| 12 | 4 | `button` | SDL button number (`1` = left) for kinds 1 and 2; ignored for motion. |
+| 16 | 4 | `space` | Optional. Omitted (16-byte payload) or `0` = window; `1` = Event Manager. |
+
+**Success reply:** empty. Motion also carries `xrel`/`yrel` relative to the previous injected **window** position.
+
+**Bounds:** handshake required; payload 16 or 20 bytes; `kind` > 2, a button outside 1..5, `space` > 1, or Event Manager `(x, y)` outside the live 320/640 × 200 range → `E_BAD_LENGTH`; Event Manager space on a non-IIgs machine, a failed map, or `SDL_PushEvent` failure → `E_INTERNAL`.
+
 ### Devices (`main == 6`)
 
 Generic device ops. Devices register in-process handlers via `computer_t::register_device_debug(device_id, …)`; the protocol server routes by `device_id` and does not interpret device blobs.
@@ -892,6 +916,7 @@ Background (why not protocol-only): a separate socket list avoids clobbering the
 | `EXEC` | `1` | Before the instruction at PC runs (pre) | Masked PC in range (see Address match) |
 | `DATA` | `2` | After the access (post), when effective address is known | Masked access address in range, filtered by access flags |
 | `IO` | `3` | Same as `DATA` (post) | Soft-switch / I/O space: offset in range **and** bank ∈ `{0x00, 0x01, 0xE0, 0xE1}` (see I/O kind). Not “every bank’s `$C0xx`.” |
+| `RASTER` | `4` | After the instruction | Video scanner crossed the selected line and horizontal slot |
 
 Optional later kinds (out of scope until needed): IRQ/NMI entry, tracepoints that do not stop.
 
@@ -904,13 +929,13 @@ Each breakpoint / watchpoint entry:
 | Field | Type | Meaning |
 |-------|------|---------|
 | `id` | `uint32` | Server-assigned; unique until cleared. `0` reserved / invalid. |
-| `kind` | `uint8` | `1=EXEC`, `2=DATA`, `3=IO`. |
+| `kind` | `uint8` | `1=EXEC`, `2=DATA`, `3=IO`, `4=RASTER`. |
 | `flags` | `uint8` | Bitfield, see below. |
 | `domain` | `uint32` | Same domain table as `READMEM`. For `EXEC` / `DATA` / `IO`, typically `MAIN` (CPU view). |
-| `address` | `uint32` | Base address. `EXEC`: full PC. `DATA`: domain address. `IO`: offset base in `$C000`–`$C0FF` (e.g. `0xC000` or `0x00C000`; bank bits in `address` are ignored — bank filter is fixed). |
+| `address` | `uint32` | Base address or packed raster position. `EXEC`: full PC. `DATA`: domain address. `IO`: offset base in `$C000`–`$C0FF` (e.g. `0xC000` or `0x00C000`; bank bits in `address` are ignored — bank filter is fixed). |
 | `length` | `uint32` | Byte span; `1` = single location. `length == 0` invalid. For `IO`, span is on the **16-bit offset**. |
 | `addr_mask` | `uint32` | Bits participating in the address compare for `EXEC` / `DATA`. `0xFFFFFFFF` = all bits (default). **Ignored for `IO`** (bank whitelist + offset range replace mask). |
-| `access` | `uint8` | `DATA` / `IO`: `1=R`, `2=W`, `3=RW`. Ignored for `EXEC`. |
+| `access` | `uint8` | `DATA` / `IO`: `1=R`, `2=W`, `3=RW`. Zero for `EXEC` and `RASTER`. |
 | `data_value` | `uint32` | Optional; meaningful when `FLAG_DATA_MATCH` set (`DATA` / `IO`). |
 | `data_mask` | `uint32` | With `FLAG_DATA_MATCH`: low-byte match (see Data-match rules). |
 | `ignore_count` | `uint32` | Skip this many hits before pausing; decremented on each match that would otherwise stop. `0` = stop on first hit. |
@@ -982,6 +1007,22 @@ Examples (`EXEC` / `DATA`):
 | `0x0000FFFF` (`$00/FFFF`) | Ignore bank. Same offset in every bank matches. |
 
 **Why not “just truncate to 16 bits always”?** That is what the built-in debugger does today, and it is wrong for `EXEC` on IIgs (bank matters for code). Mask defaults to full-width; clients opt into ignore-bank only when they mean it.
+
+### Raster kind (`BP_KIND_RASTER`)
+
+Use `BP_SET` with `kind=4`, `access=0`, `domain=0`, `length=1` and `address = (V << 16) | H`. Both coordinates are zero-based scanner indices, including blanking. H counts video cycles from 0 through 64. V runs from 0 through 261 in NTSC or 311 in PAL. Use V = `0xFFFF` to match H on every line. These indices differ from the encoded hardware counter values.
+
+| Target | Packed `address` | Python client |
+|---|---|---|
+| Start of line 100 | `0x00640000` | `c.bp_raster(100)` |
+| Line 100, slot 35 | `0x00640023` | `c.bp_raster(100, 35)` |
+| Slot 35 on every line | `0xFFFF0023` | `c.bp_raster(None, 35)` |
+
+The server checks the active frame length at creation. Invalid coordinates, nonzero access or domain, length other than 1, and `BP_FLAG_DATA_MATCH` return `E_BAD_LENGTH`. The server ignores `addr_mask`, `data_value` and `data_mask`. Enable, temporary, ignore count and hit count work as for other breakpoints. A PAL-only line stays dormant in NTSC mode.
+
+The scanner must enter the target during an instruction. The interval excludes the starting position and includes the ending position, including across frame wrap. Resuming while still at the target waits for the next crossing. Execution stops after the instruction completes.
+
+For `STOP_BP_RASTER`, decode both `eaddr` (crossed position, with the actual line even for a wildcard) and `value` (position at stop) as `V = field >> 16` and `H = field & 0xFFFF`. The event PC and trace identify the instruction that crossed the target. The trace retains its own memory access fields.
 
 ### I/O kind (`BP_KIND_IO`)
 
@@ -1099,7 +1140,8 @@ All run on the **main emulation thread**. Handshake required.
 | `BP_KIND_EXEC` | `1` |
 | `BP_KIND_DATA` | `2` |
 | `BP_KIND_IO` | `3` |
-| `BP_ACCESS_NONE` | `0` (EXEC) |
+| `BP_KIND_RASTER` | `4` |
+| `BP_ACCESS_NONE` | `0` (EXEC and RASTER) |
 | `BP_ACCESS_R` | `1` |
 | `BP_ACCESS_W` | `2` |
 | `BP_ACCESS_RW` | `3` |
@@ -1115,14 +1157,14 @@ All run on the **main emulation thread**. Handshake required.
 
 | Offset | Size | Field | Description |
 |--------|------|-------|-------------|
-| 0 | 1 | `kind` | `BP_KIND_EXEC`, `BP_KIND_DATA`, or `BP_KIND_IO` |
+| 0 | 1 | `kind` | `BP_KIND_EXEC`, `BP_KIND_DATA`, `BP_KIND_IO`, or `BP_KIND_RASTER` |
 | 1 | 1 | `flags` | `BP_FLAG_*` (unknown bits → error) |
-| 2 | 1 | `access` | `DATA` / `IO`: `R`/`W`/`RW`; `EXEC`: `0` |
+| 2 | 1 | `access` | `DATA` / `IO`: `R`/`W`/`RW`; `EXEC` / `RASTER`: `0` |
 | 3 | 1 | `pad` | `0` |
 | 4 | 4 | `domain` | Same as `READMEM` |
-| 8 | 4 | `address` | Base (full PC, domain address, or I/O offset) |
-| 12 | 4 | `length` | Byte span; `≥ 1` (`IO`: within `$C000`–`$C0FF`) |
-| 16 | 4 | `addr_mask` | Default `0xFFFFFFFF`; **ignored for `IO`** |
+| 8 | 4 | `address` | Full PC, domain address, I/O offset, or packed raster position |
+| 12 | 4 | `length` | `1` for raster, otherwise byte span ≥ 1 (`IO`: within `$C000`–`$C0FF`) |
+| 16 | 4 | `addr_mask` | Default `0xFFFFFFFF`; **ignored for `IO` and `RASTER`** |
 | 20 | 4 | `data_value` | Low 8 bits used if `FLAG_DATA_MATCH`; else ignored |
 | 24 | 4 | `data_mask` | Low 8 bits used if `FLAG_DATA_MATCH`; else ignored (`0xFF` = compare all value bits) |
 | 28 | 4 | `ignore_count` | `0` = stop on first hit |
@@ -1180,21 +1222,28 @@ Unsolicited `EVENT` frames. Clients ignore unknown `event_id`s.
 
 #### `EVT_STOPPED` (`event_id = 1`)
 
-**`data` layout:** **32**-byte header + **40**-byte CPU snapshot (`system_trace_entry_t` wire image) = **72** bytes total.
+**`data` layout:** **32**-byte header + **40**-byte CPU snapshot (`system_trace_entry_t` wire image) + **12** bytes of stop timing = **84** bytes total.
 
 | Offset | Size | Field | Description |
 |--------|------|-------|-------------|
 | 0 | 4 | `reason` | See table below |
 | 4 | 4 | `bp_id` | User bp `id`, or `0` if not a user bp |
 | 8 | 4 | `pc` | Full PC at stop (real address; may be `0`) |
-| 12 | 4 | `eaddr` | Unmasked effective address for `DATA`; unused for pure `EXEC` — do not use `0` as N/A sentinel; use `reason`/`kind` |
-| 16 | 4 | `value` | Observed **byte** for `DATA` when available (low 8 bits); else `0` |
+| 12 | 4 | `eaddr` | Crossed position for `RASTER`, unmasked effective address for `DATA`; unused for pure `EXEC` — do not use `0` as N/A sentinel; use `reason`/`kind` |
+| 16 | 4 | `value` | Stopped position for `RASTER`, observed **byte** for `DATA` when available (low 8 bits); else `0` |
 | 20 | 1 | `access` | `R`/`W`/`0` |
-| 21 | 1 | `kind` | `EXEC`/`DATA`/`IO`/`0` |
+| 21 | 1 | `kind` | `EXEC`/`DATA`/`IO`/`RASTER`/`0` |
 | 22 | 2 | `pad` | `0` |
 | 24 | 4 | `execution_mode` | Mode after stop (expect paused / step) |
 | 28 | 4 | `trace_size` | Size of following snapshot in bytes; **`40`** in this draft. `0` = no snapshot appended (compat) |
 | 32 | 40 | `trace` | CPU / instruction snapshot (see below) |
+| 72 | 2 | `h` | Scanner horizontal cycle (0–64) at stop |
+| 74 | 2 | `v` | Scanner line at stop, including blanking |
+| 76 | 8 | `c14m` | Absolute emulated 14 MHz clock count at stop (unsigned) |
+
+Every stop reason carries the same timing, sampled on the emulation thread before event delivery. Subtract `c14m` across stops on the same clock to measure elapsed ticks. The trace's `cycle` is a CPU cycle count and can refer to the start of the preceding instruction. For a raster hit, `(v << 16) | h` equals `value`.
+
+The little-endian timing fields begin at `32 + trace_size`. Older servers end there and supply no timing. Clients should treat missing fields as unavailable and skip trailing extensions. If the clock has no scanner, both coordinates are `0xFFFF`. Zero is a valid coordinate or count.
 
 **`reason` values:**
 
@@ -1205,6 +1254,7 @@ Unsolicited `EVENT` frames. Clients ignore unknown `event_id`s.
 | 3 | `STOP_BP_IO` | User `IO` (soft-switch) watchpoint |
 | 4 | `STOP_STEP` | Step-into / over / out completed |
 | 5 | `STOP_PAUSE` | Explicit `PAUSE` from host |
+| 6 | `STOP_BP_RASTER` | Scanner crossed the raster target |
 
 **Including a trace / CPU snapshot — yes, valuable.** At a stop the host almost always wants registers, opcode, effective address, and data byte without a racey follow-up `READMEM` / `GET_REGS`. GS2 already fills `cpu->trace_entry` on the instruction path; copying that blob into the event is cheap vs socket I/O. Live queries while paused (or after reconnect) use `GET_REGS` (same 40-byte layout).
 
@@ -1236,7 +1286,7 @@ Wire image matches `system_trace_entry_t` (**40** bytes, little-endian, natural 
 
 | `reason` | Snapshot content |
 |----------|------------------|
-| `STOP_BP_DATA`, `STOP_BP_IO`, `STOP_STEP` (after insn) | Copy the just-completed `trace_entry` (regs **before** that insn, `eaddr`/`data` for that access) — ideal fit. |
+| `STOP_BP_DATA`, `STOP_BP_IO`, `STOP_BP_RASTER`, `STOP_STEP` (after insn) | Copy the just-completed `trace_entry` (regs **before** that insn, `eaddr`/`data` for that access) — ideal fit. |
 | `STOP_BP_EXEC` | Pre-instruction stop: fill from **live** CPU state at the about-to-execute PC (`pb`/`pc`/`a`/…); `opcode`/`operand` may be peeked from memory or left 0; `eaddr`/`data` typically unused. Do **not** pass off the *previous* instruction’s `trace_entry` as the current stop without labeling — prefer a live snapshot. |
 | `STOP_PAUSE` | Live CPU snapshot at pause. |
 
@@ -1284,7 +1334,8 @@ This is “step off the breakpoint” / continue-from-breakpoint. It applies to 
 
 | In GS2 | On the host |
 |--------|-------------|
-| `EXEC` / `DATA` / **`IO`**, R/W, range, domain, **`addr_mask`** (non-`IO`) | Symbol → address |
+| `EXEC` / `DATA` / **`IO`**, R/W, range, domain, **`addr_mask`** (EXEC and DATA) | Symbol → address |
+| `RASTER` scanner position | Choosing line and horizontal slot |
 | Fixed I/O bank whitelist `{00,01,E0,E1}` | Choosing which soft-switch offsets to watch |
 | Temporary, enable/disable, ignore-count | Source line breakpoints |
 | Optional fixed **byte** value/mask | Arbitrary predicates (regs, “after boot”, OR of unrelated sites) |

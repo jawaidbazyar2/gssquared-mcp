@@ -12,9 +12,9 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
-const Version = "v0.1.5"
+const Version = "v0.1.6"
 
-const instructions = `GSSquared debug sidecar. Call launch first (unless attach mode via --socket) to spawn the emulator with a private Unix socket. One emulator at a time. After bp_set, step_into, or pause, call wait_stopped for EVT_STOPPED. Use quit (protocol QUIT) instead of killing the process. Prefer absolute paths for mount and load_mem. MEGAII / MEGAII_RAW / ENSONIQ domains are Apple IIgs only. Do not invent workflows in the server — host-driven imperative commands only.`
+const instructions = `GSSquared debug sidecar. Call launch first (unless attach mode via --socket) to spawn the emulator with a private Unix socket. One emulator at a time. After bp_set, step_into, or pause, call wait_stopped for EVT_STOPPED. Use quit (protocol QUIT) instead of killing the process. Prefer absolute paths for mount and load_mem. MEGAII / MEGAII_RAW / ENSONIQ domains are Apple IIgs only. mouse_event space=EM is Apple IIgs only. Do not invent workflows in the server — host-driven imperative commands only.`
 
 func NewServer(s *Session) *mcp.Server {
 	srv := mcp.NewServer(&mcp.Implementation{Name: "gs2-debug", Version: Version}, &mcp.ServerOptions{
@@ -37,19 +37,23 @@ func NewServer(s *Session) *mcp.Server {
 	mcp.AddTool(srv, &mcp.Tool{Name: "write_mem", Description: "WRITEMEM. data is a hex string. Same domains as read_mem. data must be non-empty."}, s.toolWriteMem)
 	mcp.AddTool(srv, &mcp.Tool{Name: "find_mem", Description: "FINDMEM: search a window for a hex pattern; optional hex mask (cleared bits are wildcards). Returns hit addresses."}, s.toolFindMem)
 	mcp.AddTool(srv, &mcp.Tool{Name: "load_mem", Description: "LOADMEM: load a host binary file into a memory domain at address. Prefer an absolute path (the emulator, not this sidecar, reads the file). file_offset skips leading file bytes (0=start). max_length caps bytes (0=through EOF). Same domains as read_mem. Returns bytes_loaded."}, s.toolLoadMem)
-	mcp.AddTool(srv, &mcp.Tool{Name: "bp_set", Description: "BP_SET: create EXEC/DATA/IO breakpoint. kind EXEC/DATA/IO. access NONE/R/W/RW (required for DATA/IO). IO watches $C000–$C0FF in banks 00/01/E0/E1 only. Returns id."}, s.toolBpSet)
+	mcp.AddTool(srv, &mcp.Tool{Name: "bp_set", Description: "BP_SET: create EXEC/DATA/IO by address or RASTER by v and/or h. Omit v for every line, h for line start. access NONE/R/W/RW (required for DATA/IO). IO watches $C000–$C0FF in banks 00/01/E0/E1 only. Returns id."}, s.toolBpSet)
 	mcp.AddTool(srv, &mcp.Tool{Name: "bp_clear", Description: "BP_CLEAR one breakpoint by id."}, s.toolBpClear)
 	mcp.AddTool(srv, &mcp.Tool{Name: "bp_clear_all", Description: "BP_CLEAR_ALL user breakpoints (shared with the built-in debugger). RESET does not clear them."}, s.toolBpClearAll)
 	mcp.AddTool(srv, &mcp.Tool{Name: "bp_enable", Description: "BP_ENABLE / disable by id (sets FLAG_ENABLED only)."}, s.toolBpEnable)
 	mcp.AddTool(srv, &mcp.Tool{Name: "bp_list", Description: "BP_LIST current breakpoint table."}, s.toolBpList)
 	mcp.AddTool(srv, &mcp.Tool{Name: "wait_event", Description: "Block until the next EVENT frame (EVT_STOPPED=1, EVT_RUN_STATE=2, or unknown). timeout_s default 5."}, s.toolWaitEvent)
-	mcp.AddTool(srv, &mcp.Tool{Name: "wait_stopped", Description: "Block until EVT_STOPPED; skips EVT_RUN_STATE. timeout_s default 5. Returns reason, bp_id, pc, registers/trace."}, s.toolWaitStopped)
+	mcp.AddTool(srv, &mcp.Tool{Name: "wait_stopped", Description: "Block until EVT_STOPPED; skips EVT_RUN_STATE. timeout_s default 5. Returns reason, bp_id, pc, registers/trace, scanner h/v and absolute c14m ticks. Raster hits include trigger_h and trigger_v."}, s.toolWaitStopped)
 	mcp.AddTool(srv, &mcp.Tool{Name: "key_event", Description: "KEYEVENT: one SDL key down or up. scancode is SDL_Scancode; mod is SDL_Keymod for this event."}, s.toolKeyEvent)
 	mcp.AddTool(srv, &mcp.Tool{Name: "key_down", Description: "KEYEVENT down (modifiers / low-level)."}, s.toolKeyDown)
 	mcp.AddTool(srv, &mcp.Tool{Name: "key_up", Description: "KEYEVENT up."}, s.toolKeyUp)
 	mcp.AddTool(srv, &mcp.Tool{Name: "tap_key", Description: "Key down, optional hold_s (default 0.02), then key up."}, s.toolTapKey)
 	mcp.AddTool(srv, &mcp.Tool{Name: "type_text", Description: "Type printable ASCII via KEYEVENT (US layout). Newline becomes Return. delay_s after each char (3× after Return, default 0.05); hold_s between down/up (default 0.02). For bulk text, prefer paste_text."}, s.toolTypeText)
 	mcp.AddTool(srv, &mcp.Tool{Name: "paste_text", Description: "PASTE_TEXT: fill the II/IIe keyboard or IIgs KeyGloo paste buffer (same as Edit → Paste Text / Shift+Insert). text is raw 8-bit key bytes (typically ASCII). Empty text clears/cancels an in-progress paste. Replaces, does not append. Reply is immediate; drain continues while the machine runs. Does not synthesize SDL key events (use key_event for Control-Reset, Open-Apple, etc.)."}, s.toolPasteText)
+	mcp.AddTool(srv, &mcp.Tool{Name: "mouse_event", Description: "MOUSEEVENT: one SDL mouse motion/down/up. x,y are WINDOW (SDL window pixels, default) or EM (IIgs Event Manager / SHR: 0..639×0..199 or 0..319×0..199). kind: MOVE/DOWN/UP or 0/1/2. button default 1=left (ignored for motion). EM space is IIgs only."}, s.toolMouseEvent)
+	mcp.AddTool(srv, &mcp.Tool{Name: "mouse_move", Description: "MOUSEEVENT motion. x,y WINDOW or EM (see mouse_event)."}, s.toolMouseMove)
+	mcp.AddTool(srv, &mcp.Tool{Name: "mouse_down", Description: "MOUSEEVENT button down. button default 1=left. x,y WINDOW or EM."}, s.toolMouseDown)
+	mcp.AddTool(srv, &mcp.Tool{Name: "mouse_up", Description: "MOUSEEVENT button up. button default 1=left. x,y WINDOW or EM."}, s.toolMouseUp)
 	mcp.AddTool(srv, &mcp.Tool{Name: "state_get", Description: "STATE_GET: opaque device blob. device_id: 9=Disk II, 17=Mouse, 22=Ensoniq. Returns hex plus parsed v1 JSON when known."}, s.toolStateGet)
 	mcp.AddTool(srv, &mcp.Tool{Name: "state_set", Description: "STATE_SET: apply device-specific hex blob after device_id."}, s.toolStateSet)
 	mcp.AddTool(srv, &mcp.Tool{Name: "video_text", Description: "VIDEO_TEXT linearized text page. page 0=current, 1=$0400, 2=$0800. mode 0=current, 1=TEXT40, 2=TEXT80. Returns lines plus hex chars."}, s.toolVideoText)
@@ -483,8 +487,10 @@ func (s *Session) toolLoadMem(_ context.Context, _ *mcp.CallToolRequest, in load
 }
 
 type bpSetIn struct {
-	Kind        string  `json:"kind" jsonschema:"EXEC, DATA, or IO"`
-	Address     uint32  `json:"address"`
+	Kind        string  `json:"kind" jsonschema:"EXEC, DATA, IO, or RASTER"`
+	Address     *uint32 `json:"address,omitempty" jsonschema:"required for EXEC, DATA, IO"`
+	V           *uint16 `json:"v,omitempty" jsonschema:"RASTER line 0-261 (PAL 0-311), omit for every line"`
+	H           *uint16 `json:"h,omitempty" jsonschema:"RASTER horizontal slot 0-64, default 0"`
 	Length      uint32  `json:"length,omitempty" jsonschema:"byte span, default 1"`
 	Flags       *uint8  `json:"flags,omitempty" jsonschema:"bit0 ENABLED, bit1 TEMPORARY, bit2 DATA_MATCH; default ENABLED"`
 	Access      string  `json:"access,omitempty" jsonschema:"NONE, R, W, RW"`
@@ -503,6 +509,27 @@ func (s *Session) toolBpSet(_ context.Context, _ *mcp.CallToolRequest, in bpSetI
 	kind, err := parseKind(in.Kind)
 	if err != nil {
 		return fail[bpIDOut](err)
+	}
+	var address uint32
+	if kind == types.BP_KIND_RASTER {
+		if in.Address != nil || (in.V == nil && in.H == nil) {
+			return fail[bpIDOut](fmt.Errorf("RASTER requires v and/or h without address"))
+		}
+		if (in.V != nil && *in.V >= 312) || (in.H != nil && *in.H >= 65) {
+			return fail[bpIDOut](fmt.Errorf("raster position out of range"))
+		}
+		address = 0xffff0000
+		if in.V != nil {
+			address = uint32(*in.V) << 16
+		}
+		if in.H != nil {
+			address |= uint32(*in.H)
+		}
+	} else {
+		if in.Address == nil || in.V != nil || in.H != nil {
+			return fail[bpIDOut](fmt.Errorf("non-raster breakpoints require address without v or h"))
+		}
+		address = *in.Address
 	}
 	access, err := parseAccess(in.Access)
 	if err != nil {
@@ -532,7 +559,7 @@ func (s *Session) toolBpSet(_ context.Context, _ *mcp.CallToolRequest, in bpSetI
 	if err != nil {
 		return fail[bpIDOut](err)
 	}
-	id, err := c.BpSet(kind, flags, access, dom, in.Address, length, addrMask, in.DataValue, dataMask, in.IgnoreCount)
+	id, err := c.BpSet(kind, flags, access, dom, address, length, addrMask, in.DataValue, dataMask, in.IgnoreCount)
 	if err != nil {
 		return fail[bpIDOut](err)
 	}
@@ -583,18 +610,20 @@ type bpListOut struct {
 }
 
 type bpJSON struct {
-	ID          uint32 `json:"id"`
-	HitCount    uint32 `json:"hit_count"`
-	Kind        string `json:"kind"`
-	Flags       uint8  `json:"flags"`
-	Access      string `json:"access"`
-	Domain      string `json:"domain"`
-	Address     uint32 `json:"address"`
-	Length      uint32 `json:"length"`
-	AddrMask    uint32 `json:"addr_mask"`
-	DataValue   uint32 `json:"data_value"`
-	DataMask    uint32 `json:"data_mask"`
-	IgnoreCount uint32 `json:"ignore_count"`
+	H           *uint16 `json:"h,omitempty"`
+	V           *uint16 `json:"v,omitempty"`
+	ID          uint32  `json:"id"`
+	HitCount    uint32  `json:"hit_count"`
+	Kind        string  `json:"kind"`
+	Flags       uint8   `json:"flags"`
+	Access      string  `json:"access"`
+	Domain      string  `json:"domain"`
+	Address     uint32  `json:"address"`
+	Length      uint32  `json:"length"`
+	AddrMask    uint32  `json:"addr_mask"`
+	DataValue   uint32  `json:"data_value"`
+	DataMask    uint32  `json:"data_mask"`
+	IgnoreCount uint32  `json:"ignore_count"`
 }
 
 func (s *Session) toolBpList(_ context.Context, _ *mcp.CallToolRequest, _ empty) (*mcp.CallToolResult, bpListOut, error) {
@@ -608,12 +637,20 @@ func (s *Session) toolBpList(_ context.Context, _ *mcp.CallToolRequest, _ empty)
 	}
 	out := bpListOut{Breakpoints: []bpJSON{}}
 	for _, bp := range list {
-		out.Breakpoints = append(out.Breakpoints, bpJSON{
+		item := bpJSON{
 			ID: bp.ID, HitCount: bp.HitCount, Kind: kindName(bp.Kind), Flags: bp.Flags,
 			Access: accessName(bp.Access), Domain: domainName(bp.Domain), Address: bp.Address,
 			Length: bp.Length, AddrMask: bp.AddrMask, DataValue: bp.DataValue, DataMask: bp.DataMask,
 			IgnoreCount: bp.IgnoreCount,
-		})
+		}
+		if bp.Kind == types.BP_KIND_RASTER {
+			h, v := uint16(bp.Address), uint16(bp.Address>>16)
+			item.H = &h
+			if v != 0xffff {
+				item.V = &v
+			}
+		}
+		out.Breakpoints = append(out.Breakpoints, item)
 	}
 	return nil, out, nil
 }
@@ -648,6 +685,11 @@ func (s *Session) toolWaitEvent(_ context.Context, _ *mcp.CallToolRequest, in wa
 }
 
 type stoppedOut struct {
+	H                 *uint16   `json:"h,omitempty"`
+	V                 *uint16   `json:"v,omitempty"`
+	C14M              *uint64   `json:"c14m,omitempty"`
+	TriggerH          *uint16   `json:"trigger_h,omitempty"`
+	TriggerV          *uint16   `json:"trigger_v,omitempty"`
 	Reason            uint32    `json:"reason"`
 	ReasonName        string    `json:"reason_name"`
 	BpID              uint32    `json:"bp_id"`
@@ -661,23 +703,6 @@ type stoppedOut struct {
 	Trace             traceJSON `json:"trace"`
 }
 
-func stopReasonName(r uint32) string {
-	switch r {
-	case types.STOP_BP_EXEC:
-		return "STOP_BP_EXEC"
-	case types.STOP_BP_DATA:
-		return "STOP_BP_DATA"
-	case types.STOP_BP_IO:
-		return "STOP_BP_IO"
-	case types.STOP_STEP:
-		return "STOP_STEP"
-	case types.STOP_PAUSE:
-		return "STOP_PAUSE"
-	default:
-		return "UNKNOWN"
-	}
-}
-
 func (s *Session) toolWaitStopped(_ context.Context, _ *mcp.CallToolRequest, in waitIn) (*mcp.CallToolResult, stoppedOut, error) {
 	c, err := s.cl()
 	if err != nil {
@@ -687,12 +712,21 @@ func (s *Session) toolWaitStopped(_ context.Context, _ *mcp.CallToolRequest, in 
 	if err != nil {
 		return fail[stoppedOut](err)
 	}
-	return nil, stoppedOut{
-		Reason: st.Reason, ReasonName: stopReasonName(st.Reason), BpID: st.BpID, PC: st.PC,
+	out := stoppedOut{
+		H: st.H, V: st.V, C14M: st.C14M,
+		Reason: st.Reason, ReasonName: types.StopReasonName(st.Reason), BpID: st.BpID, PC: st.PC,
 		EAddr: st.EAddr, Value: st.Value, Access: accessName(st.Access), Kind: kindName(st.Kind),
 		ExecutionMode: st.ExecutionMode, ExecutionModeName: types.ExecModeName(st.ExecutionMode),
 		Trace: toTraceJSON(st.Trace, st.TraceEntry),
-	}, nil
+	}
+	if out.ReasonName == "" {
+		out.ReasonName = "UNKNOWN"
+	}
+	if st.Reason == types.STOP_BP_RASTER {
+		h, v := uint16(st.EAddr), uint16(st.EAddr>>16)
+		out.TriggerH, out.TriggerV = &h, &v
+	}
+	return nil, out, nil
 }
 
 type keyIn struct {
@@ -793,6 +827,53 @@ func (s *Session) toolPasteText(_ context.Context, _ *mcp.CallToolRequest, in pa
 		return fail[okOut](err)
 	}
 	return nil, okOut{true}, nil
+}
+
+type mouseIn struct {
+	Kind   string  `json:"kind,omitempty" jsonschema:"MOVE, DOWN, or UP (mouse_event only); 0/1/2 also accepted"`
+	X      float64 `json:"x" jsonschema:"window x, or Event Manager x when space=EM"`
+	Y      float64 `json:"y" jsonschema:"window y, or Event Manager y when space=EM"`
+	Button uint32  `json:"button,omitempty" jsonschema:"SDL button 1=left, default 1; ignored for motion"`
+	Space  string  `json:"space,omitempty" jsonschema:"WINDOW (default) or EM (IIgs Event Manager / SHR pixels)"`
+}
+
+func (s *Session) doMouse(kind uint32, in mouseIn) (*mcp.CallToolResult, okOut, error) {
+	space, err := parseMouseSpace(in.Space)
+	if err != nil {
+		return fail[okOut](err)
+	}
+	button := in.Button
+	if button == 0 {
+		button = 1
+	}
+	c, err := s.cl()
+	if err != nil {
+		return fail[okOut](err)
+	}
+	if err := c.MouseEvent(kind, float32(in.X), float32(in.Y), button, space); err != nil {
+		return fail[okOut](err)
+	}
+	return nil, okOut{true}, nil
+}
+
+func (s *Session) toolMouseEvent(_ context.Context, _ *mcp.CallToolRequest, in mouseIn) (*mcp.CallToolResult, okOut, error) {
+	kind, err := parseMouseKind(in.Kind)
+	if err != nil {
+		return fail[okOut](err)
+	}
+	return s.doMouse(kind, in)
+}
+
+func (s *Session) toolMouseMove(_ context.Context, _ *mcp.CallToolRequest, in mouseIn) (*mcp.CallToolResult, okOut, error) {
+	return s.doMouse(types.MOUSE_KIND_MOVE, in)
+}
+
+func (s *Session) toolMouseDown(_ context.Context, _ *mcp.CallToolRequest, in mouseIn) (*mcp.CallToolResult, okOut, error) {
+	return s.doMouse(types.MOUSE_KIND_DOWN, in)
+}
+
+func (s *Session) toolMouseUp(_ context.Context, _ *mcp.CallToolRequest, in mouseIn) (*mcp.CallToolResult, okOut, error) {
+	return s.doMouse(types.MOUSE_KIND_UP, in)
 }
 
 type stateGetIn struct {
