@@ -130,9 +130,9 @@ func ParseDevice(s string) (uint32, error) {
 	switch strings.ToUpper(strings.TrimSpace(s)) {
 	case "9", "DISK_II", "DISKII":
 		return DEVICE_ID_DISK_II, nil
-	case "17", "MOUSE", "APPLEMOUSEIII", "APPLEMOUSE":
+	case "16", "MOUSE", "APPLEMOUSEIII", "APPLEMOUSE":
 		return DEVICE_ID_MOUSE, nil
-	case "22", "ENSONIQ":
+	case "21", "ENSONIQ":
 		return DEVICE_ID_ENSONIQ, nil
 	default:
 		return 0, &ParseError{Msg: "unknown device " + s}

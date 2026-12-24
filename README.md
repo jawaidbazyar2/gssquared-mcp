@@ -10,7 +10,7 @@ The emulator stays JSON-free. This sidecar is a developer tool, not shipped insi
 
 ## Install
 
-Download a binary from [Releases](https://github.com/jawaidbazyar2/gssquared-mcp/releases/latest). Asset names include the release version, for example `gs2-mcp-linux-amd64-v0.1.7`.
+Download a binary from [Releases](https://github.com/jawaidbazyar2/gssquared-mcp/releases/latest). Asset names include the release version, for example `gs2-mcp-linux-amd64-v0.1.8`.
 
 | OS | Asset pattern |
 |----|---------------|
@@ -23,16 +23,16 @@ Download a binary from [Releases](https://github.com/jawaidbazyar2/gssquared-mcp
 **macOS**
 
 ```bash
-chmod +x gs2-mcp-darwin-arm64-v0.1.7
-mv gs2-mcp-darwin-arm64-v0.1.7 /usr/local/bin/gs2-mcp
+chmod +x gs2-mcp-darwin-arm64-v0.1.8
+mv gs2-mcp-darwin-arm64-v0.1.8 /usr/local/bin/gs2-mcp
 xattr -d com.apple.quarantine /usr/local/bin/gs2-mcp  # if Gatekeeper blocks it
 ```
 
 **Linux**
 
 ```bash
-chmod +x gs2-mcp-linux-amd64-v0.1.7
-sudo mv gs2-mcp-linux-amd64-v0.1.7 /usr/local/bin/gs2-mcp
+chmod +x gs2-mcp-linux-amd64-v0.1.8
+sudo mv gs2-mcp-linux-amd64-v0.1.8 /usr/local/bin/gs2-mcp
 ```
 
 **Windows**
@@ -47,8 +47,8 @@ Do **not** build release assets locally, on the GSSquared Windows/Linux SSH host
 
 ```bash
 # after Version in internal/mcpserver/server.go matches the tag
-git tag v0.1.7
-git push origin v0.1.7
+git tag v0.1.8
+git push origin v0.1.8
 ```
 
 ## Build
@@ -125,6 +125,8 @@ Call `launch` first (unless `--socket` attach mode). One emulator at a time. Aft
 | `state_get` / `state_set` | Device blobs |
 | `video_text` | Linearized text page + `lines` |
 | `mount` / `unmount` | Media (`MEDIA_*` status) |
+
+Use device IDs 9 (Disk II), 16 (Mouse), and 21 (Ensoniq). The client retries with the older Mouse and Ensoniq IDs when a pre-1.1 emulator rejects the lookup.
 
 Domains: `MAIN`, `MEGAII` (IIgs), `ENSONIQ` (IIgs), `MAIN_RAW`, `MEGAII_RAW` (IIgs). Platforms: `0`–`5` or `II` / `II Plus` / `IIe` / `IIe Enhanced` / `IIe 65816` / `IIgs`.
 

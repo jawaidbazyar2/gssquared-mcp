@@ -12,7 +12,7 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
-const Version = "v0.1.7"
+const Version = "v0.1.8"
 
 const instructions = `GSSquared debug sidecar. Call launch first (unless attach mode via --socket) to spawn the emulator with a private Unix socket. One emulator at a time. After bp_set, step_into, or pause, call wait_stopped for EVT_STOPPED. Use quit (protocol QUIT) instead of killing the process. Prefer absolute paths for mount and load_mem. MEGAII / MEGAII_RAW / ENSONIQ domains are Apple IIgs only. mouse_event space=EM is Apple IIgs only. Do not invent workflows in the server — host-driven imperative commands only.`
 
@@ -54,7 +54,7 @@ func NewServer(s *Session) *mcp.Server {
 	mcp.AddTool(srv, &mcp.Tool{Name: "mouse_move", Description: "MOUSEEVENT motion. x,y WINDOW or EM (see mouse_event)."}, s.toolMouseMove)
 	mcp.AddTool(srv, &mcp.Tool{Name: "mouse_down", Description: "MOUSEEVENT button down. button default 1=left. x,y WINDOW or EM."}, s.toolMouseDown)
 	mcp.AddTool(srv, &mcp.Tool{Name: "mouse_up", Description: "MOUSEEVENT button up. button default 1=left. x,y WINDOW or EM."}, s.toolMouseUp)
-	mcp.AddTool(srv, &mcp.Tool{Name: "state_get", Description: "STATE_GET: opaque device blob. device_id: 9=Disk II, 17=Mouse, 22=Ensoniq. Returns hex plus parsed v1 JSON when known."}, s.toolStateGet)
+	mcp.AddTool(srv, &mcp.Tool{Name: "state_get", Description: "STATE_GET: opaque device blob. device_id: 9=Disk II, 16=Mouse, 21=Ensoniq. Returns hex plus parsed v1 JSON when known."}, s.toolStateGet)
 	mcp.AddTool(srv, &mcp.Tool{Name: "state_set", Description: "STATE_SET: apply device-specific hex blob after device_id."}, s.toolStateSet)
 	mcp.AddTool(srv, &mcp.Tool{Name: "video_text", Description: "VIDEO_TEXT linearized text page. page 0=current, 1=$0400, 2=$0800. mode 0=current, 1=TEXT40, 2=TEXT80. Returns lines plus hex chars."}, s.toolVideoText)
 	mcp.AddTool(srv, &mcp.Tool{Name: "mount", Description: "MOUNT media at slot/unit (unit is 0-based). Prefer an absolute path. Returns MEDIA_* status."}, s.toolMount)
@@ -877,7 +877,7 @@ func (s *Session) toolMouseUp(_ context.Context, _ *mcp.CallToolRequest, in mous
 }
 
 type stateGetIn struct {
-	DeviceID uint32 `json:"device_id" jsonschema:"DEVICE_ID: 9 Disk II, 17 Mouse, 22 Ensoniq"`
+	DeviceID uint32 `json:"device_id" jsonschema:"DEVICE_ID: 9 Disk II, 16 Mouse, 21 Ensoniq"`
 }
 
 type stateOut struct {

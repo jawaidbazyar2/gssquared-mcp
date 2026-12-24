@@ -247,18 +247,42 @@ func (c *Client) SetRegs(r wire.SetRegs) error {
 	return c.expectEmpty(types.SET_REGS, wire.PackSetRegs(r), "SET_REGS")
 }
 
+// Before GSSquared 1.1, Mouse and Ensoniq had different wire IDs.
+// Only retry a rejected lookup. A timeout could mean a write already ran.
+func legacyDeviceID(op, id uint32, err error) (uint32, bool) {
+	var protocolErr *ProtocolError
+	if !errors.As(err, &protocolErr) || protocolErr.Code != types.E_INTERNAL || protocolErr.Message != "unknown device" {
+		return 0, false
+	}
+	if id == types.DEVICE_ID_MOUSE {
+		return 17, true
+	}
+	if op == types.STATE_GET && id == types.DEVICE_ID_ENSONIQ {
+		return 22, true
+	}
+	return 0, false
+}
+
 func (c *Client) StateGet(deviceID uint32) ([]byte, error) {
 	if err := c.requireHello("state_get"); err != nil {
 		return nil, err
 	}
-	return c.Request(types.STATE_GET, wire.PackStateGet(deviceID), 0)
+	reply, err := c.Request(types.STATE_GET, wire.PackStateGet(deviceID), 0)
+	if legacy, ok := legacyDeviceID(types.STATE_GET, deviceID, err); ok {
+		return c.Request(types.STATE_GET, wire.PackStateGet(legacy), 0)
+	}
+	return reply, err
 }
 
 func (c *Client) StateSet(deviceID uint32, blob []byte) ([]byte, error) {
 	if err := c.requireHello("state_set"); err != nil {
 		return nil, err
 	}
-	return c.Request(types.STATE_SET, wire.PackStateSet(deviceID, blob), 0)
+	reply, err := c.Request(types.STATE_SET, wire.PackStateSet(deviceID, blob), 0)
+	if legacy, ok := legacyDeviceID(types.STATE_SET, deviceID, err); ok {
+		return c.Request(types.STATE_SET, wire.PackStateSet(legacy, blob), 0)
+	}
+	return reply, err
 }
 
 func (c *Client) BpSet(kind, flags, access uint8, domain, address, length, addrMask, dataValue, dataMask, ignoreCount uint32) (uint32, error) {
