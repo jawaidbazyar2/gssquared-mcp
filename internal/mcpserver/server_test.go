@@ -108,6 +108,15 @@ func TestListTools(t *testing.T) {
 			t.Fatal(err)
 		}
 		got[tool.Name] = true
+		if tool.Name == "state_get" || tool.Name == "state_set" {
+			schema, err := json.Marshal(tool.InputSchema)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if strings.Contains(tool.Description+string(schema), "device_id") || !strings.Contains(string(schema), `"device_name"`) {
+				t.Errorf("%s must advertise only device_name: %s %s", tool.Name, tool.Description, schema)
+			}
+		}
 		// Cursor rejects JSON Schema boolean forms (`true` = any). Go `any`
 		// infers to that and listOfferingsForUI then drops every tool.
 		for _, raw := range []any{tool.InputSchema, tool.OutputSchema} {
@@ -438,6 +447,56 @@ func TestRasterBreakpoints(t *testing.T) {
 	for _, args := range []map[string]any{{"kind": "EXEC"}, {"kind": "RASTER"}, {"kind": "RASTER", "h": 65}, {"kind": "RASTER", "v": 312}, {"kind": "RASTER", "address": 0, "v": 1}} {
 		if res := call(t, cs, "bp_set", args); !res.IsError {
 			t.Fatalf("accepted %+v", args)
+		}
+	}
+}
+
+func TestStateDeviceNames(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "gs2.sock")
+	fs := fakeserver.New(path)
+	if err := fs.Start(); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = fs.Close() })
+	cs := connectMCP(t, mcpserver.NewSession(mcpserver.Config{AttachSocket: path}))
+	if res := call(t, cs, "connect", map[string]any{}); res.IsError {
+		t.Fatal(errText(res))
+	}
+
+	for _, tc := range []struct {
+		selector any
+		length   int
+	}{
+		{"ENSONIQ", 784}, {"ensoniq", 784}, {"DISK_II", 60}, {"MOUSE", 32},
+		{9, 60}, {16, 32}, {17, 32}, {21, 784}, {22, 784},
+	} {
+		key := "device_name"
+		if _, ok := tc.selector.(int); ok {
+			key = "device_id"
+		}
+		res := call(t, cs, "state_get", map[string]any{key: tc.selector})
+		if res.IsError {
+			t.Fatalf("%v: %s", tc.selector, errText(res))
+		}
+		var out struct {
+			Length int
+			Parsed struct{ Oscillators []any }
+		}
+		decodeOut(t, res, &out)
+		if out.Length != tc.length || (tc.length == 784 && len(out.Parsed.Oscillators) != 32) {
+			t.Errorf("device %v: length %d, oscillators %d", tc.selector, out.Length, len(out.Parsed.Oscillators))
+		}
+	}
+	for _, args := range []map[string]any{{"device_name": "mouse"}, {"device_id": 16}, {"device_id": 17}} {
+		args["blob"] = "0100000000000000"
+		if res := call(t, cs, "state_set", args); res.IsError {
+			t.Fatal(errText(res))
+		}
+	}
+	for _, args := range []map[string]any{{"device_name": "missing"}, {"device_name": "MOUSE", "device_id": 21}, {"device_name": "ENSONIQ"}} {
+		args["blob"] = "0100000000000000"
+		if res := call(t, cs, "state_set", args); !res.IsError {
+			t.Errorf("unexpected success for %v", args)
 		}
 	}
 }

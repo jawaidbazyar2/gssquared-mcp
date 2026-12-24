@@ -2,29 +2,40 @@ package types
 
 import "strings"
 
-// ParsePlatform accepts 0–5, names (II, IIe, IIgs, …), or "IIe Enhanced".
-func ParsePlatform(s string) (uint32, error) {
-	s = strings.TrimSpace(s)
-	switch strings.ToLower(s) {
-	case "0", "ii", "apple ii", "appleii":
-		return PLATFORM_APPLE_II, nil
-	case "1", "ii+", "ii plus", "apple ii plus":
-		return PLATFORM_APPLE_II_PLUS, nil
-	case "2", "iie", "apple iie":
-		return PLATFORM_APPLE_IIE, nil
-	case "3", "iie enhanced", "iie enh", "enhanced":
-		return PLATFORM_APPLE_IIE_ENHANCED, nil
-	case "4", "iie 65816", "65816":
-		return PLATFORM_APPLE_IIE_65816, nil
-	case "5", "iigs", "gs", "apple iigs":
-		return PLATFORM_APPLE_IIGS, nil
-	default:
-		return 0, fmtPlatformError(s)
+// ConfigPlatformName uses the spelling written to .gs2 by SystemConfig.cpp.
+func ConfigPlatformName(id uint32) string {
+	names := [...]string{"apple2", "apple2plus", "apple2e", "apple2e_enhanced", "apple2e_65816", "apple2gs", "apple2gs_rom3"}
+	if id >= uint32(len(names)) {
+		return "unknown"
 	}
+	return names[id]
 }
 
-func fmtPlatformError(s string) error {
-	return &ParseError{Msg: "unknown platform " + s + " (use 0-5 or II/IIe/IIgs/…)"}
+func ParsePlatform(s string) (uint32, error) {
+	name := strings.ToLower(strings.ReplaceAll(strings.TrimSpace(s), " ", ""))
+	for id := uint32(0); id <= PLATFORM_APPLE_IIGS_ROM3; id++ {
+		if name == ConfigPlatformName(id) {
+			return id, nil
+		}
+	}
+	switch name {
+	case "0", "ii", "appleii":
+		return PLATFORM_APPLE_II, nil
+	case "1", "ii+", "iiplus", "appleiiplus":
+		return PLATFORM_APPLE_II_PLUS, nil
+	case "2", "iie", "appleiie":
+		return PLATFORM_APPLE_IIE, nil
+	case "3", "iieenhanced", "iieenh", "enhanced":
+		return PLATFORM_APPLE_IIE_ENHANCED, nil
+	case "4", "iie65816", "65816":
+		return PLATFORM_APPLE_IIE_65816, nil
+	case "5", "iigs", "gs", "appleiigs":
+		return PLATFORM_APPLE_IIGS, nil
+	case "6", "iigsrom3", "iigsrom03":
+		return PLATFORM_APPLE_IIGS_ROM3, nil
+	default:
+		return 0, &ParseError{Msg: "unknown platform " + s + " (use a .gs2 platform name)"}
+	}
 }
 
 // ParseError is a user-facing parse failure.

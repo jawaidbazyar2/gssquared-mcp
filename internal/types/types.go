@@ -132,6 +132,7 @@ const (
 	PLATFORM_APPLE_IIE_ENHANCED = 3
 	PLATFORM_APPLE_IIE_65816    = 4
 	PLATFORM_APPLE_IIGS         = 5
+	PLATFORM_APPLE_IIGS_ROM3    = 6
 
 	TraceEntrySize = 40
 	BPSetSize      = 32
@@ -197,6 +198,8 @@ func PlatformName(id uint32) string {
 		return "IIe 65816"
 	case PLATFORM_APPLE_IIGS:
 		return "IIgs"
+	case PLATFORM_APPLE_IIGS_ROM3:
+		return "IIgs ROM 03"
 	case 0xFFFFFFFF:
 		return "unknown"
 	default:

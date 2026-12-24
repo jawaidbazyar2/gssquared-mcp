@@ -23,16 +23,17 @@ type Server struct {
 	ln   net.Listener
 	quit chan struct{}
 
-	mu       sync.Mutex
-	mem      map[uint32]map[uint32]byte
-	nextBP   uint32
-	bps      []wire.BpInfo
-	events   [][]byte // raw EVENT payloads to inject before the next reply
-	lastType uint32
-	closed   bool
-	died     chan struct{}
-	dieOnce  sync.Once
-	conns    []net.Conn
+	mu          sync.Mutex
+	mem         map[uint32]map[uint32]byte
+	nextBP      uint32
+	bps         []wire.BpInfo
+	events      [][]byte // raw EVENT payloads to inject before the next reply
+	lastType    uint32
+	lastPayload []byte
+	closed      bool
+	died        chan struct{}
+	dieOnce     sync.Once
+	conns       []net.Conn
 
 	// ReplyDelay sleeps before writing a command reply (tests: single-flight).
 	ReplyDelay time.Duration
@@ -129,6 +130,7 @@ func (s *Server) serve(conn net.Conn) {
 		pendingEvents := s.events
 		s.events = nil
 		s.lastType = typeWord
+		s.lastPayload = payload
 		s.mu.Unlock()
 		for i, ev := range pendingEvents {
 			raw, err := frame.Pack(types.EVENT, uint32(1000+i), ev)
@@ -423,4 +425,11 @@ func WaitPath(path string, timeout time.Duration) error {
 		time.Sleep(10 * time.Millisecond)
 	}
 	return fmt.Errorf("socket not ready: %s", path)
+}
+
+// LastRequest returns the command and binary payload received by the test peer.
+func (s *Server) LastRequest() (uint32, []byte) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.lastType, append([]byte(nil), s.lastPayload...)
 }

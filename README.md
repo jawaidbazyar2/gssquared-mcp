@@ -10,7 +10,7 @@ The emulator stays JSON-free. This sidecar is a developer tool, not shipped insi
 
 ## Install
 
-Download a binary from [Releases](https://github.com/jawaidbazyar2/gssquared-mcp/releases/latest). Asset names include the release version, for example `gs2-mcp-linux-amd64-v0.1.8`.
+Download a binary from [Releases](https://github.com/jawaidbazyar2/gssquared-mcp/releases/latest). Asset names include the release version, for example `gs2-mcp-linux-amd64-v0.1.9`.
 
 | OS | Asset pattern |
 |----|---------------|
@@ -23,16 +23,16 @@ Download a binary from [Releases](https://github.com/jawaidbazyar2/gssquared-mcp
 **macOS**
 
 ```bash
-chmod +x gs2-mcp-darwin-arm64-v0.1.8
-mv gs2-mcp-darwin-arm64-v0.1.8 /usr/local/bin/gs2-mcp
+chmod +x gs2-mcp-darwin-arm64-v0.1.9
+mv gs2-mcp-darwin-arm64-v0.1.9 /usr/local/bin/gs2-mcp
 xattr -d com.apple.quarantine /usr/local/bin/gs2-mcp  # if Gatekeeper blocks it
 ```
 
 **Linux**
 
 ```bash
-chmod +x gs2-mcp-linux-amd64-v0.1.8
-sudo mv gs2-mcp-linux-amd64-v0.1.8 /usr/local/bin/gs2-mcp
+chmod +x gs2-mcp-linux-amd64-v0.1.9
+sudo mv gs2-mcp-linux-amd64-v0.1.9 /usr/local/bin/gs2-mcp
 ```
 
 **Windows**
@@ -47,8 +47,8 @@ Do **not** build release assets locally, on the GSSquared Windows/Linux SSH host
 
 ```bash
 # after Version in internal/mcpserver/server.go matches the tag
-git tag v0.1.8
-git push origin v0.1.8
+git tag v0.1.9
+git push origin v0.1.9
 ```
 
 ## Build
@@ -92,7 +92,7 @@ Install from [Releases](https://github.com/jawaidbazyar2/gssquared-mcp/releases/
 
 Equivalent: `"env": { "GS2_BIN": "/Users/bazyar/src/gssquared/build/GSSquared" }`.
 
-Then ask the agent to `launch` with a platform (for example `IIe` / `2`).
+Then ask the agent to `launch` with a .gs2 platform name such as `apple2e`.
 
 ## Claude Code
 
@@ -126,9 +126,31 @@ Call `launch` first (unless `--socket` attach mode). One emulator at a time. Aft
 | `video_text` | Linearized text page + `lines` |
 | `mount` / `unmount` | Media (`MEDIA_*` status) |
 
-Use device IDs 9 (Disk II), 16 (Mouse), and 21 (Ensoniq). The client retries with the older Mouse and Ensoniq IDs when a pre-1.1 emulator rejects the lookup.
+Call `state_get` with `{"device_name":"ENSONIQ"}` to inspect all 32 IIgs oscillators. The other supported names are `DISK_II` and `MOUSE`. Names are case-insensitive. For `state_set`, supply `device_name` set to `MOUSE` and a hex `blob`.
 
-Domains: `MAIN`, `MEGAII` (IIgs), `ENSONIQ` (IIgs), `MAIN_RAW`, `MEGAII_RAW` (IIgs). Platforms: `0`–`5` or `II` / `II Plus` / `IIe` / `IIe Enhanced` / `IIe 65816` / `IIgs`.
+The numeric `device_id` argument is deprecated. Existing clients can still send it alone, including the older Mouse and Ensoniq IDs. The server selects the wire ID for the connected emulator.
+
+Domains: `MAIN`, `MEGAII` (IIgs), `ENSONIQ` (IIgs), `MAIN_RAW`, `MEGAII_RAW` (IIgs).
+
+### Named arguments
+
+Use the same platform names as .gs2 files. The choices are `apple2`, `apple2plus`, `apple2e`, `apple2e_enhanced`, `apple2e_65816`, `apple2gs` and `apple2gs_rom3`. Both `launch` and `get_status` return the reusable name in `platform_name`.
+
+| Tool | Example arguments |
+|---|---|
+| `launch` | `{"platform":"apple2gs_rom3"}` |
+| `tap_key` | `{"key":"RETURN","modifiers":["CTRL","SHIFT"]}` |
+| `key_event` | `{"key":"LEFT","down":true}` |
+| `mouse_down` | `{"button":"LEFT","x":100,"y":50}` |
+| `video_text` | `{"page":"PAGE1","mode":"TEXT80"}` |
+| `bp_set` | `{"kind":"EXEC","address":8192,"flags":["ENABLED","TEMPORARY"]}` |
+| `set_regs` | `{"pc":8192,"a":0}` |
+
+Keyboard tools accept physical SDL3 key names without the `SDL_SCANCODE_` prefix. Examples include `A`, `1`, `F12`, `ESCAPE`, `BACKSPACE`, `KP_ENTER` and `LCTRL`. Use `modifiers` for the event's modifier bits, or `key_down` and `key_up` to hold and release a key. Use `type_text` for characters.
+
+Mouse buttons are `LEFT` (default), `MIDDLE`, `RIGHT`, `X1` and `X2`. Video page and mode default to `CURRENT`. Select `PAGE1` or `PAGE2` and `TEXT40` or `TEXT80` to override them. Breakpoint flags default to `["ENABLED"]`. An explicit empty array clears all flags. Use `DATA_MATCH` with a data value and mask.
+
+Older numeric calls still work on the server, including keyboard scancodes, modifier and register masks, and breakpoint flags. Clients that validate arguments against the published schema should use the named forms. Numeric response fields remain available alongside `event_name`, `page_name`, `mode_name` and `flag_names` as appropriate.
 
 ## Tests
 

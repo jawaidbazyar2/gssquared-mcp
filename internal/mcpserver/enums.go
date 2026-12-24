@@ -1,96 +1,12 @@
 package mcpserver
 
 import (
-	"encoding/json"
 	"fmt"
 	"strconv"
 	"strings"
 
 	"github.com/gssquared/gssquared-mcp/internal/types"
 )
-
-func parsePlatformAny(v any) (int, error) {
-	if v == nil {
-		return 0, fmt.Errorf("platform is required (0-5 or II/IIe/IIgs/...)")
-	}
-	switch x := v.(type) {
-	case string:
-		return parsePlatformString(x)
-	case float64:
-		id := int(x)
-		if id < 0 || id > 5 {
-			return 0, fmt.Errorf("platform id must be 0-5, got %d", id)
-		}
-		return id, nil
-	case json.Number:
-		n, err := x.Int64()
-		if err != nil {
-			return 0, fmt.Errorf("invalid platform: %w", err)
-		}
-		id := int(n)
-		if id < 0 || id > 5 {
-			return 0, fmt.Errorf("platform id must be 0-5, got %d", id)
-		}
-		return id, nil
-	case json.RawMessage:
-		return parsePlatform(x)
-	default:
-		b, err := json.Marshal(v)
-		if err != nil {
-			return 0, fmt.Errorf("invalid platform %v", v)
-		}
-		return parsePlatform(b)
-	}
-}
-
-func parsePlatform(raw json.RawMessage) (int, error) {
-	raw = bytesTrim(raw)
-	if len(raw) == 0 {
-		return 0, fmt.Errorf("platform is required (0-5 or II/IIe/IIgs/...)")
-	}
-	if raw[0] == '"' {
-		var s string
-		if err := json.Unmarshal(raw, &s); err != nil {
-			return 0, fmt.Errorf("invalid platform: %w", err)
-		}
-		return parsePlatformString(s)
-	}
-	var n float64
-	if err := json.Unmarshal(raw, &n); err != nil {
-		return 0, fmt.Errorf("invalid platform: %w", err)
-	}
-	id := int(n)
-	if id < 0 || id > 5 {
-		return 0, fmt.Errorf("platform id must be 0-5, got %d", id)
-	}
-	return id, nil
-}
-
-func parsePlatformString(s string) (int, error) {
-	s = strings.TrimSpace(s)
-	if n, err := strconv.Atoi(s); err == nil {
-		if n < 0 || n > 5 {
-			return 0, fmt.Errorf("platform id must be 0-5, got %d", n)
-		}
-		return n, nil
-	}
-	switch strings.ToLower(strings.ReplaceAll(s, " ", "")) {
-	case "ii", "appleii", "0":
-		return types.PLATFORM_APPLE_II, nil
-	case "ii+", "iiplus", "appleiiplus", "1":
-		return types.PLATFORM_APPLE_II_PLUS, nil
-	case "iie", "appleiie", "2":
-		return types.PLATFORM_APPLE_IIE, nil
-	case "iieenhanced", "enhanced", "3":
-		return types.PLATFORM_APPLE_IIE_ENHANCED, nil
-	case "iie65816", "65816", "4":
-		return types.PLATFORM_APPLE_IIE_65816, nil
-	case "iigs", "gs", "appleiigs", "5":
-		return types.PLATFORM_APPLE_IIGS, nil
-	default:
-		return 0, fmt.Errorf("unknown platform %q (use 0-5 or II, II Plus, IIe, IIe Enhanced, IIe 65816, IIgs)", s)
-	}
-}
 
 func parseDomain(s string) (uint32, error) {
 	s = strings.TrimSpace(s)
@@ -250,15 +166,4 @@ func accessName(a uint8) string {
 	default:
 		return strconv.Itoa(int(a))
 	}
-}
-
-func bytesTrim(b []byte) []byte {
-	i, j := 0, len(b)
-	for i < j && (b[i] == ' ' || b[i] == '\n' || b[i] == '\t' || b[i] == '\r') {
-		i++
-	}
-	for j > i && (b[j-1] == ' ' || b[j-1] == '\n' || b[j-1] == '\t' || b[j-1] == '\r') {
-		j--
-	}
-	return b[i:j]
 }
